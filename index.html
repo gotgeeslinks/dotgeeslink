@@ -49,6 +49,22 @@
   .soon { opacity: .55; }
   .soon .play { background: #333a66; color: #c7cbea; }
   footer { text-align: center; color: #5d648f; margin-top: 40px; font-size: .85rem; }
+  .tabs { display:flex; justify-content:center; gap:10px; margin-bottom:28px; }
+  .tab { font:800 1rem system-ui,sans-serif; padding:10px 22px; border-radius:999px; border:2px solid #262b52; background:#161a33; color:#c7cbea; cursor:pointer; }
+  .tab.on { background:#ffcc00; border-color:#ffcc00; color:#111; }
+  .panel[hidden] { display:none; }
+  .sug { max-width:560px; margin:0 auto; background:#161a33; border:2px solid #262b52; border-radius:18px; padding:24px; }
+  .sug h2 { font-size:1.4rem; margin-bottom:6px; }
+  .sug > p { color:#a9b0d6; margin-bottom:18px; line-height:1.4; }
+  .sug label { display:block; font-weight:700; margin:14px 0 6px; }
+  .sug select, .sug input, .sug textarea { width:100%; font:1rem system-ui,sans-serif; color:#fff; background:#0b0d1a; border:2px solid #262b52; border-radius:12px; padding:12px; }
+  .sug select:focus, .sug input:focus, .sug textarea:focus { outline:none; border-color:#ffcc00; }
+  .sug textarea { min-height:130px; resize:vertical; }
+  .count { text-align:right; color:#5d648f; font-size:.8rem; margin-top:4px; }
+  .send { margin-top:16px; width:100%; padding:14px; border:0; border-radius:999px; background:#ffcc00; color:#111; font:800 1.05rem system-ui,sans-serif; cursor:pointer; }
+  .send:disabled { opacity:.5; cursor:default; }
+  .msg { margin-top:14px; text-align:center; font-weight:700; min-height:1.3em; }
+  .msg.ok { color:#6ee7a8; } .msg.bad { color:#ff7a8a; }
 </style>
 </head>
 <body>
@@ -57,7 +73,12 @@
     <p>Pick a game and start playing</p>
   </header>
 
-  <main class="grid">
+  <nav class="tabs">
+    <button class="tab on" data-t="games">🎮 Games</button>
+    <button class="tab" data-t="sug">💡 Suggestions</button>
+  </nav>
+
+  <main class="grid panel" id="games">
     <a class="card" href="https://gotgeeslinks.github.io/highwayracer/">
       <div class="thumb" style="background:linear-gradient(135deg,#ff5e3a,#ff2a68 50%,#3b1e8f);">🏎️</div>
       <div class="body">
@@ -86,6 +107,45 @@
     </div>
   </main>
 
+  <section class="panel" id="sug" hidden>
+    <form class="sug" id="sugform">
+      <h2>💡 Send a suggestion</h2>
+      <p>Got an idea for a new car, fish, feature or a whole new game? Tell me!</p>
+      <label for="game">Which game?</label>
+      <select id="game">
+        <option>Highway Rush</option>
+        <option>Reel Rush</option>
+        <option>New game idea</option>
+        <option>Something else</option>
+      </select>
+      <label for="who">Your name or username (optional)</label>
+      <input id="who" maxlength="30" autocomplete="off" placeholder="e.g. speedking99">
+      <label for="text">Your suggestion</label>
+      <textarea id="text" maxlength="500" placeholder="Type your idea here..."></textarea>
+      <div class="count"><span id="n">0</span>/500</div>
+      <button class="send" id="send" type="submit">Send suggestion</button>
+      <div class="msg" id="msg"></div>
+    </form>
+  </section>
+
   <footer>More games added all the time</footer>
+<script>
+const SB={url:'https://falyudhwaqusuqhevdtn.supabase.co',key:'sb_publishable_Ozsdj3m9Rs3Nm_woORm2_w_mxHJVWvJ'};
+const $=id=>document.getElementById(id);
+function show(t){for(const b of document.querySelectorAll('.tab'))b.classList.toggle('on',b.dataset.t===t);$('games').hidden=t!=='games';$('sug').hidden=t!=='sug';if(location.hash!=='#'+t)history.replaceState(null,'','#'+(t==='games'?'':t))}
+for(const b of document.querySelectorAll('.tab'))b.onclick=()=>show(b.dataset.t);
+if(location.hash==='#sug')show('sug');
+$('text').oninput=()=>{$('n').textContent=$('text').value.length};
+let last=0;
+$('sugform').onsubmit=async e=>{e.preventDefault();const m=$('msg'),text=$('text').value.trim();m.className='msg';
+  if(text.length<3){m.className='msg bad';m.textContent='Write a little more first.';return}
+  if(Date.now()-last<30000){m.className='msg bad';m.textContent='Thanks! Wait a few seconds before sending another.';return}
+  $('send').disabled=true;m.textContent='Sending...';
+  try{const r=await fetch(SB.url+'/rest/v1/suggestions',{method:'POST',headers:{apikey:SB.key,'Content-Type':'application/json',Prefer:'return=minimal'},body:JSON.stringify({game:$('game').value,name:$('who').value.trim()||null,message:text})});
+    if(!r.ok)throw new Error(r.status);
+    last=Date.now();$('text').value='';$('n').textContent='0';m.className='msg ok';m.textContent='✅ Sent! Thanks for the idea.'}
+  catch(err){m.className='msg bad';m.textContent='Couldn\'t send right now. Try again in a minute.'}
+  $('send').disabled=false};
+</script>
 </body>
 </html>
