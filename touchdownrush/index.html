@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>Gridiron Rush</title>
-<meta name="claude:search" content="Gridiron Rush is a 3D American football career-mode game played in the browser. You create a quarterback, running back or wide receiver and control that one player on every snap, from high school through college recruiting, the draft and a pro career. Blocky players under stadium lights, with training upgrades, awards, playoffs and titles. Similar to a Be a Pro or Road to Glory mode.">
+<title>Touchdown Rush</title>
+<meta name="claude:search" content="Touchdown Rush is a 3D American football career-mode game played in the browser. You create a quarterback, running back or wide receiver and control that one player on every snap, from high school through college recruiting, the draft and a pro career. Blocky players under stadium lights, with training upgrades, awards, playoffs and titles. Similar to a Be a Pro or Road to Glory mode.">
 <script>try{window.claude?.hot?.ready?.(()=>{});}catch(e){}</script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
@@ -103,7 +103,7 @@ th{opacity:.6;font-size:11px;text-transform:uppercase;letter-spacing:1px}
 <canvas id="c"></canvas>
 
 <div id="title" class="screen">
-  <div class="logo">GRIDIRON<br>RUSH</div>
+  <div class="logo">TOUCHDOWN<br>RUSH</div>
   <div class="sub">ROOKIE TO LEGEND · FOOTBALL CAREER</div>
   <button class="btn green" id="btnContinue" onclick="continueCareer()">Continue Career</button>
   <button class="btn" onclick="showCreate()">New Career</button>
@@ -321,7 +321,7 @@ function drawField(colA,colB,txtA,txtB){
  for(let y=1;y<100;y++){if(y%5===0)continue;for(const hx of [-HALF_W+0.4,-3.2,2.6,HALF_W-1.0])g.fillRect(col(hx),row(y)-1.5,0.6*sx,3);}
  g.font=`bold ${2.4*sy}px sans-serif`;
  for(let y=10;y<100;y+=10){const n=String(y<=50?y:100-y);for(const s of [-1,1]){g.save();g.translate(col(s*(HALF_W-7)),row(y));g.rotate(s*Math.PI/2);g.fillText(n.split('').join(' '),0,0);g.restore();}}
- g.save();g.translate(Wp/2,row(50));g.fillStyle=colA;g.beginPath();g.ellipse(0,0,4.5*sx,4.5*sy,0,0,7);g.fill();g.strokeStyle='#fff';g.lineWidth=6;g.stroke();g.fillStyle='#fff';g.font=`italic 900 ${3.4*sy}px sans-serif`;g.fillText('GR',0,4);g.restore();
+ g.save();g.translate(Wp/2,row(50));g.fillStyle=colA;g.beginPath();g.ellipse(0,0,4.5*sx,4.5*sy,0,0,7);g.fill();g.strokeStyle='#fff';g.lineWidth=6;g.stroke();g.fillStyle='#fff';g.font=`italic 900 ${3.4*sy}px sans-serif`;g.fillText('TR',0,4);g.restore();
  return cv;
 }
 function setFieldColors(colA,colB,ta,tb){
@@ -340,7 +340,7 @@ function buildStadium(){
  fieldMat=new THREE.MeshLambertMaterial({color:0xffffff});
  const field=new THREE.Mesh(new THREE.PlaneGeometry(FIELD_W,120),fieldMat);
  field.rotation.x=-Math.PI/2;field.position.set(0,0,-50);scene.add(field);
- setFieldColors('#c8102e','#1e3a8a','GRIDIRON','RUSH');
+ setFieldColors('#c8102e','#1e3a8a','TOUCHDOWN','RUSH');
  const ground=new THREE.Mesh(new THREE.PlaneGeometry(130,210),mat('#1f5a2c'));ground.rotation.x=-Math.PI/2;ground.position.set(0,-0.03,-50);scene.add(ground);
  const track=new THREE.Mesh(new THREE.PlaneGeometry(FIELD_W+14,134),mat('#24402c'));track.rotation.x=-Math.PI/2;track.position.set(0,-0.02,-50);scene.add(track);
  const wallM=mat('#16213a');
@@ -1152,7 +1152,7 @@ try{
  const s=loadSave();if(s){career=s;if(career.team)setFieldColors(career.team.color,career.team.color,career.team.short.toUpperCase(),'RUSH');}
  showTitle();
  requestAnimationFrame(loop);
-}catch(err){document.body.innerHTML='<div style="padding:30px;color:#fff;font-family:sans-serif">Gridiron Rush needs WebGL to run. Try a different browser.<br><br><small>'+err.message+'</small></div>';}
+}catch(err){document.body.innerHTML='<div style="padding:30px;color:#fff;font-family:sans-serif">Touchdown Rush needs WebGL to run. Try a different browser.<br><br><small>'+err.message+'</small></div>';}
 </script>
 </body>
 </html>
