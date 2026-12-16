@@ -528,6 +528,7 @@ function toSlots(c){const o={QB:null,RB:null,WR:null};if(!c)return o;if(c.v===2&
 function showTitle(){if(!user)return showLogin();inGame=false;$('hud').classList.remove('show');career=null;activePos=null;
  $('slots').innerHTML=['QB','RB','WR'].map(k=>{const c=slots[k];
   if(!c)return `<div class="card slot"><div class="pb">${k}</div><div class="si"><div class="sn">${POS_INFO[k][0]}</div><div class="mt">Empty slot</div></div><button class="btn small" onclick="newInSlot('${k}')">New</button></div>`;
+  if(c.retired)return `<div class="card slot"><div class="pb has" style="background:#3b2f0a;color:#ffd166">${k}</div><div class="si"><div class="sn">${escH(c.name)} · Retired</div><div class="mt">Retired at ${c.age} · ${c.titles.filter(t=>t.includes('Rush Bowl')).length} rings · Delete to start a new ${k}</div><button class="del" onclick="delSlot('${k}')">Delete</button></div><button class="btn small" onclick="showLegacy('${k}')">Legacy</button></div>`;
   return `<div class="card slot"><div class="pb has" style="background:${c.team.color};color:${c.team.alt}">${k}</div><div class="si"><div class="sn">${escH(c.name)} · ${ovr(c)} OVR</div><div class="mt">${yearLabel(c)} · ${c.team.short} · ${c.record.w}-${c.record.l}</div><button class="del" onclick="delSlot('${k}')">Delete</button></div><button class="btn green small" onclick="continueCareer('${k}')">Play</button></div>`;}).join('');
  $('acct').innerHTML=`Signed in as <b>${String(user).replace(/[&<>"']/g,'')}</b>${cloud?'':' (offline)'} · <a onclick="signOut()">Switch account</a>`;showScreen('title');}
 function showLogin(){inGame=false;$('hud').classList.remove('show');$('lu').value=$('lu').value||lsGet('td_last')||lsGet('cr_last')||lsGet('rr_last')||lsGet('hr_last')||'';$('lp').value='';lmsg('');showScreen('login');}
@@ -565,7 +566,7 @@ function signedIn(c,msg,pushIt){
  lsSet(userKey(),{career:{v:2,slots},settings});if(pushIt)pushNow();
  toast(msg);showTitle();
 }
-function continueCareer(k){career=slots[k];activePos=k;if(!career)return;setFieldColors(career.team.color,career.team.color,career.team.short.toUpperCase(),'RUSH');showHub();}
+function continueCareer(k){if(slots[k]&&slots[k].retired)return showLegacy(k);career=slots[k];activePos=k;if(!career)return;setFieldColors(career.team.color,career.team.color,career.team.short.toUpperCase(),'RUSH');showHub();}
 let cr={pos:'QB',hs:0};
 let pvCanvas=null,pv=null;
 function crSet(k,v){if($('cName')){cr.name=$('cName').value;cr.num=$('cNum').value;}if(k.startsWith('look.')){cr.look[k.slice(5)]=v;}else cr[k]=v;const sc=$('create').scrollTop;showCreate();$('create').scrollTop=sc;}
@@ -883,18 +884,23 @@ function showDraft(){
  setFieldColors(team.color,team.color,team.short.toUpperCase(),team.short.toUpperCase());
 }
 function confirmRetire(){askConfirm('Retire from football? This ends your career.','Retire',retire);}
-function retire(){
- const c=career,pro=c.careerStats.PRO,fpg=pro.gp?fantasy(pro)/pro.gp:0;
+function legacyHtml(c){
+ const pro=c.careerStats.PRO,fpg=pro.gp?fantasy(pro)/pro.gp:0;
  const rings=c.titles.filter(t=>t.includes('Rush Bowl')).length,proAw=c.awards.filter(a=>a.includes('Pro ')).length;
  const hof=(proAw>=4||(rings>=1&&proAw>=2)||(c.year>=8&&fpg>=17));
  const tot=blankStats();['HS','COL','PRO'].forEach(k=>addStats(tot,c.careerStats[k]));
- showInfo(`<div class="mt" style="margin-top:6vh;letter-spacing:3px">CAREER COMPLETE</div><div class="big gold" style="margin:10px 0">${hof?'HALL OF FAME':'THANK YOU, #'+c.num}</div>
- <div class="card" style="text-align:center"><div class="nm">${c.name}</div><div class="mt">${c.pos} · ${c.year} pro seasons · Retired at ${c.age}</div><div class="mt">Earned $${c.money.toFixed(1)}M · ${rings} ring${rings===1?'':'s'}</div></div>
+ return `<div class="mt" style="margin-top:6vh;letter-spacing:3px">CAREER COMPLETE</div><div class="big gold" style="margin:10px 0">${hof?'HALL OF FAME':'THANK YOU, #'+c.num}</div>
+ <div class="card" style="text-align:center"><div class="nm">${escH(c.name)}</div><div class="mt">${c.pos} · ${c.year} pro seasons · Retired at ${c.age}</div><div class="mt">Earned $${c.money.toFixed(1)}M · ${rings} ring${rings===1?'':'s'}</div></div>
  <div class="card"><h3>Career Stats (all levels)</h3><div style="font-weight:700">${statLine(tot,c.pos)}</div></div>
- <div class="card"><h3>Trophy Case</h3>${[...c.titles.map(t=>`<span class="tag">🏆 ${t}</span>`),...c.awards.map(a=>`<span class="tag">🏅 ${a}</span>`)].join('')||'<div class="mt">A career to be proud of.</div>'}</div>
- <button class="btn green" onclick="showTitle()">Back to Careers</button>`);
- career=null;save();
+ <div class="card"><h3>Trophy Case</h3>${[...c.titles.map(t=>`<span class="tag">🏆 ${t}</span>`),...c.awards.map(a=>`<span class="tag">🏅 ${a}</span>`)].join('')||'<div class="mt">A career to be proud of.</div>'}</div>`;
 }
+function retire(){
+ const c=career;c.retired=true;save();
+ showInfo(legacyHtml(c)+`<div class="card" style="text-align:center"><div style="font-weight:800">Keep this career or delete it?</div><div class="mt" style="margin-top:4px">Keep it to look back at your legacy anytime. Delete it to free up the ${c.pos} slot.</div></div>
+ <button class="btn green" onclick="showTitle()">Keep It</button>
+ <button class="btn red" onclick="delSlot('${c.pos}')">Delete It</button>`);
+}
+function showLegacy(k){const c=slots[k];if(!c)return;showInfo(legacyHtml(c)+`<button class="btn" onclick="showTitle()">Back</button><button class="btn red small" onclick="delSlot('${k}')">Delete Career</button>`);}
 
 /* ================= GAME STATE ================= */
 let G=null,P=null,inGame=false,paused=false,ballMesh,landRing,timeRing;
