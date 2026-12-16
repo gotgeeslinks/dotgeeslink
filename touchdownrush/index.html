@@ -106,6 +106,13 @@ th{opacity:.6;font-size:11px;text-transform:uppercase;letter-spacing:1px}
 #acct a{color:#ffd166;font-weight:800;cursor:pointer;text-decoration:underline}
 #cfm .card{text-align:center;max-width:380px;background:rgba(12,20,38,.98)}
 #cfm{z-index:50;position:fixed}
+.slot{display:flex;align-items:center;gap:12px}
+.slot .pb{width:54px;height:54px;border-radius:12px;display:grid;place-items:center;font-weight:900;font-size:18px;background:rgba(255,255,255,.08);border:2px dashed rgba(255,255,255,.25);flex:none}
+.slot .pb.has{border-style:solid;border-color:rgba(255,255,255,.5)}
+.slot .si{flex:1;min-width:0}
+.slot .sn{font-weight:900;font-size:17px}
+.slot .btn{min-width:0;margin:0}
+.slot .del{background:none;border:none;color:#ff8a8a;font-size:12px;font-weight:800;cursor:pointer;padding:6px;font-family:inherit}
 .lookWrap{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start}
 #pvBox{flex:none;width:200px;height:250px;border-radius:14px;background:radial-gradient(ellipse at 50% 85%,rgba(92,240,138,.25),rgba(0,0,0,.25) 70%);margin:0 auto}
 #pvBox canvas{width:200px;height:250px;display:block}
@@ -159,8 +166,7 @@ body:not(.touch) #snapBtn{left:auto;right:20px;transform:none}
   <div class="logo">TOUCHDOWN<br>RUSH</div>
   <div class="sub">ROOKIE TO LEGEND · FOOTBALL CAREER</div>
   <div id="acct"></div>
-  <button class="btn green" id="btnContinue" onclick="continueCareer()">Continue Career</button>
-  <button class="btn" onclick="showCreate()">New Career</button>
+  <div id="slots" style="width:100%;max-width:560px"></div>
   <button class="btn alt" onclick="showSettings('title')">Settings</button>
   <button class="btn alt" onclick="goHub()">🎮 My Games</button>
 </div>
@@ -306,7 +312,7 @@ const PLAYS={
 let settings={drives:4,cam:'close',sound:true};
 try{const s=JSON.parse(localStorage.getItem(SET_KEY)||'null');if(s)settings=Object.assign(settings,s);}catch(e){}
 function saveSettings(){try{localStorage.setItem(SET_KEY,JSON.stringify(settings));}catch(e){}save();}
-let career=null;
+let career=null,slots={QB:null,RB:null,WR:null},activePos=null;
 /* ---- accounts: same username + PIN as Highway Rush, Reel Rush and Casino Rush ---- */
 const SB={url:'https://falyudhwaqusuqhevdtn.supabase.co',key:'sb_publishable_Ozsdj3m9Rs3Nm_woORm2_w_mxHJVWvJ'};
 let user=null,pin=null,cloud=false,pushT=null;
@@ -314,8 +320,8 @@ async function rpc(fn,args,keep){const r=await fetch(SB.url+'/rest/v1/rpc/'+fn,{
 const lsGet=k=>{try{return JSON.parse(localStorage.getItem(k));}catch(e){return null;}};
 const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}};
 const userKey=n=>'tdrush_u_'+String(n||user||'').toLowerCase();
-function pushNow(keep){clearTimeout(pushT);pushT=null;if(!cloud||!user||!pin)return;rpc('td_save',{p_name:user,p_pin:pin,p_career:career,p_settings:settings},keep).then(r=>{if(r&&r.ok===false&&r.err==='wrong')toast('Could not save: please sign in again');}).catch(()=>{});}
-function save(){if(!user)return;lsSet(userKey(),{career,settings});clearTimeout(pushT);pushT=setTimeout(pushNow,1200);}
+function pushNow(keep){clearTimeout(pushT);pushT=null;if(!cloud||!user||!pin)return;rpc('td_save',{p_name:user,p_pin:pin,p_career:{v:2,slots},p_settings:settings},keep).then(r=>{if(r&&r.ok===false&&r.err==='wrong')toast('Could not save: please sign in again');}).catch(()=>{});}
+function save(){if(!user)return;if(career)activePos=career.pos;if(activePos)slots[activePos]=career;lsSet(userKey(),{career:{v:2,slots},settings});clearTimeout(pushT);pushT=setTimeout(pushNow,1200);}
 function loadSave(){return career;}
 addEventListener('pagehide',()=>{if(pushT)pushNow(true);});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&pushT)pushNow(true);});
@@ -518,10 +524,16 @@ function nextLabel(){return career.inPost?career.postList[career.postRound]:`Wee
 const SCREENS=['login','title','create','hub','train','statsS','settingsS','info'];
 function showScreen(id){SCREENS.forEach(s=>$(s).classList.toggle('show',s===id));if(id)$(id).scrollTop=0;}
 function goHub(){try{window.top.location.href=HUB_URL;}catch(e){location.href=HUB_URL;}}
-function showTitle(){if(!user)return showLogin();inGame=false;$('hud').classList.remove('show');$('btnContinue').style.display=career?'':'none';
+function toSlots(c){const o={QB:null,RB:null,WR:null};if(!c)return o;if(c.v===2&&c.slots){for(const k in o)o[k]=c.slots[k]||null;}else if(c.pos)o[c.pos]=c;return o;}
+function showTitle(){if(!user)return showLogin();inGame=false;$('hud').classList.remove('show');career=null;activePos=null;
+ $('slots').innerHTML=['QB','RB','WR'].map(k=>{const c=slots[k];
+  if(!c)return `<div class="card slot"><div class="pb">${k}</div><div class="si"><div class="sn">${POS_INFO[k][0]}</div><div class="mt">Empty slot</div></div><button class="btn small" onclick="newInSlot('${k}')">New</button></div>`;
+  return `<div class="card slot"><div class="pb has" style="background:${c.team.color};color:${c.team.alt}">${k}</div><div class="si"><div class="sn">${escH(c.name)} · ${ovr(c)} OVR</div><div class="mt">${yearLabel(c)} · ${c.team.short} · ${c.record.w}-${c.record.l}</div><button class="del" onclick="delSlot('${k}')">Delete</button></div><button class="btn green small" onclick="continueCareer('${k}')">Play</button></div>`;}).join('');
  $('acct').innerHTML=`Signed in as <b>${String(user).replace(/[&<>"']/g,'')}</b>${cloud?'':' (offline)'} · <a onclick="signOut()">Switch account</a>`;showScreen('title');}
 function showLogin(){inGame=false;$('hud').classList.remove('show');$('lu').value=$('lu').value||lsGet('td_last')||lsGet('cr_last')||lsGet('rr_last')||lsGet('hr_last')||'';$('lp').value='';lmsg('');showScreen('login');}
-function signOut(){if(pushT)pushNow();user=null;pin=null;cloud=false;career=null;showLogin();}
+function signOut(){if(pushT)pushNow();user=null;pin=null;cloud=false;career=null;activePos=null;slots={QB:null,RB:null,WR:null};showLogin();}
+function newInSlot(k){cr.pos=k;cr.edit=false;cr.name='';cr.num='';if(slots[k]){askConfirm(`Replace your ${k} career? It will be gone forever.`,'Replace It',()=>{cr.ok=true;showCreate();});return;}cr.ok=true;showCreate();}
+function delSlot(k){askConfirm(`Delete your ${k} career (${escH(slots[k].name)})? This can't be undone.`,'Delete',()=>{slots[k]=null;activePos=null;career=null;if(user){lsSet(userKey(),{career:{v:2,slots},settings});clearTimeout(pushT);pushT=setTimeout(pushNow,300);}showTitle();});}
 function lmsg(t,ok){const m=$('lmsg');m.textContent=t||'';m.className=ok?'ok':'';}
 let signing=false;
 $('lform').addEventListener('submit',async e=>{
@@ -549,12 +561,11 @@ $('lform').addEventListener('submit',async e=>{
  lmsg("Can't connect right now. Check your internet and try again.");
 });
 function signedIn(c,msg,pushIt){
- lsSet('td_last',user);career=c;$('lp').value='';lmsg('');
- if(career&&career.team)setFieldColors(career.team.color,career.team.color,career.team.short.toUpperCase(),'RUSH');
- lsSet(userKey(),{career,settings});if(pushIt)pushNow();
+ lsSet('td_last',user);slots=toSlots(c);career=null;activePos=null;$('lp').value='';lmsg('');
+ lsSet(userKey(),{career:{v:2,slots},settings});if(pushIt)pushNow();
  toast(msg);showTitle();
 }
-function continueCareer(){if(career)showHub();}
+function continueCareer(k){career=slots[k];activePos=k;if(!career)return;setFieldColors(career.team.color,career.team.color,career.team.short.toUpperCase(),'RUSH');showHub();}
 let cr={pos:'QB',hs:0};
 let pvCanvas=null,pv=null;
 function crSet(k,v){if($('cName')){cr.name=$('cName').value;cr.num=$('cNum').value;}if(k.startsWith('look.')){cr.look[k.slice(5)]=v;}else cr[k]=v;const sc=$('create').scrollTop;showCreate();$('create').scrollTop=sc;}
@@ -598,7 +609,7 @@ function showCreate(){
  const h=$('create');
  h.innerHTML=`<h2>CREATE YOUR PLAYER</h2>
  <div class="card"><h3>Name</h3><input id="cName" maxlength="16" placeholder="Your player's name" value="${cr.name||''}"></div>
- <div class="card"><h3>Position</h3><div class="opts">${['QB','RB','WR'].map(p=>`<div class="opt ${cr.pos===p?'sel':''}" onclick="crSet('pos','${p}')"><b>${p}</b><small>${POS_INFO[p][0]}<br>${POS_INFO[p][1]}</small></div>`).join('')}</div></div>
+ <div class="card"><h3>Position</h3><div class="opt sel"><b>${cr.pos} · ${POS_INFO[cr.pos][0]}</b><small>${POS_INFO[cr.pos][1]}</small></div></div>
  <div class="card"><h3>Jersey Number</h3><input id="cNum" type="number" min="0" max="99" value="${cr.num||({QB:7,RB:22,WR:1})[cr.pos]}" onchange="cr.num=this.value;mountPreview()"></div>
  <div class="card"><h3>Your High School</h3><div class="opts">${HS_TEAMS.slice(0,3).map((t,i)=>`<div class="opt ${cr.hs===i?'sel':''}" onclick="crSet('hs',${i})"><b><span class="dot" style="background:${t.color}"></span>${t.short}</b><small>${t.name}</small></div>`).join('')}</div></div>
  ${lookCard(false)}
@@ -609,7 +620,7 @@ function showCreate(){
 function startCareer(){
  const name=($('cName').value||'').replace(/[<>&"']/g,'').trim().slice(0,16)||'Rookie';
  let num=parseInt($('cNum').value,10);if(isNaN(num))num=7;num=clamp(num,0,99);
- if(career&&!cr.ok){askConfirm('Start a new career? Your current career will be replaced.','Replace It',()=>{cr.ok=true;startCareer();});return;}
+ if(slots[cr.pos]&&!cr.ok){askConfirm(`Replace your ${cr.pos} career?`,'Replace It',()=>{cr.ok=true;startCareer();});return;}
  cr.ok=false;
  newCareer(name,cr.pos,num,cr.hs);
  showInfo(`<h2>WELCOME TO THE TEAM</h2><div class="card"><div class="pl"><div class="jn" style="background:${career.team.color}">#${num}</div><div><div class="nm">${name}</div><div class="mt">${POS_INFO[career.pos][0]} · ${career.team.name}</div></div><div class="ovr"><b>${ovr()}</b><span>OVR</span></div></div></div>
@@ -881,7 +892,7 @@ function retire(){
  <div class="card" style="text-align:center"><div class="nm">${c.name}</div><div class="mt">${c.pos} · ${c.year} pro seasons · Retired at ${c.age}</div><div class="mt">Earned $${c.money.toFixed(1)}M · ${rings} ring${rings===1?'':'s'}</div></div>
  <div class="card"><h3>Career Stats (all levels)</h3><div style="font-weight:700">${statLine(tot,c.pos)}</div></div>
  <div class="card"><h3>Trophy Case</h3>${[...c.titles.map(t=>`<span class="tag">🏆 ${t}</span>`),...c.awards.map(a=>`<span class="tag">🏅 ${a}</span>`)].join('')||'<div class="mt">A career to be proud of.</div>'}</div>
- <button class="btn green" onclick="career=null;showTitle()">New Career</button>`);
+ <button class="btn green" onclick="showTitle()">Back to Careers</button>`);
  career=null;save();
 }
 
