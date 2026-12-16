@@ -106,6 +106,25 @@ th{opacity:.6;font-size:11px;text-transform:uppercase;letter-spacing:1px}
 #acct a{color:#ffd166;font-weight:800;cursor:pointer;text-decoration:underline}
 #cfm .card{text-align:center;max-width:380px;background:rgba(12,20,38,.98)}
 #cfm{z-index:50;position:fixed}
+#ctl{position:absolute;left:12px;bottom:calc(12px + env(safe-area-inset-bottom));width:290px;background:rgba(8,14,28,.86);border:1px solid rgba(255,255,255,.16);border-radius:14px;padding:10px 12px;font-size:13px;pointer-events:none;display:none;box-shadow:0 6px 20px rgba(0,0,0,.4)}
+#ctl.on{display:block}
+#ctl .ct{font-size:10px;font-weight:900;letter-spacing:2px;color:#ffd166;margin-bottom:6px}
+#ctl .r{display:flex;gap:8px;align-items:flex-start;margin:5px 0;line-height:1.3}
+#ctl kbd{flex:none;min-width:74px;text-align:center;background:#fff;color:#0a1426;border-radius:6px;padding:2px 6px;font:900 11px system-ui,sans-serif;box-shadow:0 2px 0 #94a3b8}
+#ctl .st{height:7px;background:rgba(255,255,255,.12);border-radius:4px;margin-top:8px;overflow:hidden}
+#ctl .st i{display:block;height:100%;background:linear-gradient(90deg,#1fa84a,#5cf08a);width:100%}
+#ctl .sl{font-size:10px;opacity:.7;margin-top:3px;letter-spacing:1px}
+body.touch #ctl{left:64px;top:calc(10px + env(safe-area-inset-top));bottom:auto;width:230px;font-size:11px;padding:8px 10px}
+body.touch #ctl kbd{min-width:62px;font-size:10px}
+body.touch #tip{display:none!important}
+body:not(.touch) #acts,body:not(.touch) #joyZone{display:none!important}
+.ab2.s{background:rgba(59,130,246,.9)}.ab2.s.on,.ab2.t.on{outline:4px solid #fff}
+.ab2.ca{background:rgba(255,209,102,.97);color:#2a1200;width:110px;height:110px;font-size:20px}
+#catchCue{position:absolute;top:38%;left:50%;transform:translate(-50%,-50%);font:italic 900 26px system-ui,sans-serif;color:#fff;text-shadow:0 3px 0 #000;display:none}
+.story p{font-size:16px;line-height:1.6;margin-top:6px}
+.spk{font-size:12px;font-weight:900;letter-spacing:2px;color:#ffd166;text-transform:uppercase}
+.rv{color:#ff7a59;font-weight:900}
+.headline{font-family:Georgia,serif;font-size:19px;font-weight:700;font-style:italic;line-height:1.3}
 </style>
 </head>
 <body>
@@ -151,6 +170,8 @@ th{opacity:.6;font-size:11px;text-transform:uppercase;letter-spacing:1px}
   <div id="banner"><div id="bT"></div><div id="bS"></div></div>
   <div id="flash"></div>
   <div id="tip"></div>
+  <div id="ctl"></div>
+  <div id="catchCue"></div>
   <div id="joyZone"><div id="joyBase"><div id="joyKnob"></div></div></div>
   <div id="acts"></div>
   <button class="btn green" id="snapBtn">SNAP</button>
@@ -335,6 +356,7 @@ function initThree(){
  buildStadium();
  ballMesh=new THREE.Mesh(new THREE.SphereGeometry(0.2,12,8),mat('#7a3e12'));ballMesh.scale.set(1,1,1.6);scene.add(ballMesh);
  landRing=new THREE.Mesh(new THREE.RingGeometry(0.9,1.2,32),new THREE.MeshBasicMaterial({color:0x5cf08a,transparent:true,opacity:0.85,depthWrite:false}));landRing.geometry.rotateX(-Math.PI/2);landRing.visible=false;scene.add(landRing);
+ timeRing=new THREE.Mesh(new THREE.RingGeometry(1.15,1.35,40),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.9,depthWrite:false}));timeRing.geometry.rotateX(-Math.PI/2);timeRing.visible=false;scene.add(timeRing);
  resize();addEventListener('resize',resize);
 }
 function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.fov=w<h?72:58;camera.updateProjectionMatrix();}
@@ -449,6 +471,7 @@ function newSeason(){
  if(st==='HS')career.team.rating=Math.round(48+career.year*2+rand(-2,2));
  const pool=shuffle(oppPool(st).filter(t=>t.name!==career.team.name));
  career.schedule=pool.slice(0,STAGES[st].games).map(t=>({name:t.name,short:t.short,abbr:abbr(t),color:t.color,alt:t.alt,rating:oppRating(st,t)}));
+ placeRival();
 }
 function postFor(){const w=career.record.w,st=career.stage;
  if(st==='HS')return w>=4?['State Quarterfinal','State Semifinal','State Championship']:[];
@@ -513,7 +536,7 @@ function showCreate(){
  showScreen('create');
 }
 function startCareer(){
- const name=($('cName').value||'').trim().slice(0,16)||'Rookie';
+ const name=($('cName').value||'').replace(/[<>&"']/g,'').trim().slice(0,16)||'Rookie';
  let num=parseInt($('cNum').value,10);if(isNaN(num))num=7;num=clamp(num,0,99);
  if(career&&!cr.ok){askConfirm('Start a new career? Your current career will be replaced.','Replace It',()=>{cr.ok=true;startCareer();});return;}
  cr.ok=false;
@@ -524,11 +547,12 @@ function startCareer(){
 }
 function showHub(){
  inGame=false;$('hud').classList.remove('show');
+ const sb=pendingStory();if(sb)return showStory(sb);
  const c=career,o=nextOpp(),lg=c.lastGame;
  $('hub').innerHTML=`
  <div class="card"><div class="pl"><div class="jn" style="background:${c.team.color};color:${c.team.alt}">#${c.num}</div><div><div class="nm">${c.name}</div><div class="mt">${c.pos} · ${yearLabel()} · Age ${c.age}</div><div class="mt"><span class="dot" style="background:${c.team.color}"></span>${c.team.name}${c.stage==='COL'?` <span class="stars">${'★'.repeat(c.team.tier)}</span>`:''}</div></div><div class="ovr"><b>${ovr()}</b><span>OVR</span></div></div></div>
  <div class="card"><h3>${c.inPost?'🏆 Postseason':STAGES[c.stage].label+' Season'} · Record ${c.record.w}-${c.record.l}</h3>
- <div class="next">${nextLabel()}: vs ${o.name}</div><div class="mt">Opponent rating ${o.rating} · Your team ${c.team.rating}</div>
+ <div class="next">${nextLabel()}: vs ${o.name}</div>${o.rival?`<div class="rv" style="margin:2px 0 4px">🔥 RIVALRY GAME vs ${RIVAL}</div>`:''}<div class="mt">Opponent rating ${o.rating} · Your team ${c.team.rating}</div>
  ${lg?`<div class="mt" style="margin-top:8px">Last game: <b class="${lg.win?'win':'loss'}">${lg.win?'W':'L'} ${lg.you}-${lg.them}</b> vs ${lg.opp}</div>`:''}</div>
  <button class="btn green" onclick="startGame()">🏈 Play Game</button>
  <div class="row"><button class="btn alt small" style="min-width:122px" onclick="simGame()">⏩ Sim Game</button><button class="btn alt small" style="min-width:122px" onclick="showTrain()">💪 Training${c.sp?`<span class="spb">${c.sp}</span>`:''}</button></div>
@@ -569,13 +593,92 @@ function showSettings(back){
  <div class="card"><h3>Game Length (your drives per game)</h3><div class="opts">${opt('drives',3,'Quick · 3')}${opt('drives',4,'Normal · 4')}${opt('drives',6,'Long · 6')}</div></div>
  <div class="card"><h3>Camera</h3><div class="opts">${opt('cam','close','Close')}${opt('cam','far','Far')}</div></div>
  <div class="card"><h3>Sound</h3><div class="opts">${opt('sound',true,'On')}${opt('sound',false,'Off')}</div></div>
- <div class="card"><h3>Controls</h3><div class="mt" style="line-height:1.6">📱 Left side: drag to move · Right buttons: Juke / Truck / Call for Ball · Tap a number to throw<br>⌨️ WASD/Arrows move · Space juke · F truck · E call for ball · 1-5 throw · Enter snap</div></div>
+ <div class="card"><h3>Controls</h3><div class="mt" style="line-height:1.6">⌨️ WASD move · Shift sprint · Hold Space truck (slower) · Right click / C juke · Left click catch (time it!) · E call for ball · 1-5 throw · Space/Enter snap<br>📱 Left side: drag to move · Right side: Sprint, Truck, Juke, Catch, Call · Tap a number to throw<br>A panel in the corner always shows what to do.</div></div>
  ${settingsBack==='hub'?`<button class="btn red small" onclick="askConfirm('Delete this career forever?','Delete',()=>{career=null;save();showTitle();})">Delete Career</button>`:''}
  <button class="btn" onclick="${settingsBack==='hub'?'showHub()':'showTitle()'}">Back</button>`;
  showScreen('settingsS');
 }
 function showInfo(html){$('info').innerHTML=html;showScreen('info');}
 function toast(t,ms){const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),ms||2600);}
+
+/* ================= STORY ================= */
+const RIVAL='Jaylen Cross';
+const escH=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function bump(c,k,n){c.attrs[k]=clamp(c.attrs[k]+n,25,99);}
+function bumpTop(c,count,n){POS_ATTRS[c.pos].slice(0,count).forEach(k=>bump(c,k,n));}
+function rivalTeam(c){c=c||career;if(!c.rival)return null;return c.stage==='HS'?c.rival.hs:c.stage==='COL'?c.rival.col:c.rival.pro;}
+function placeRival(){
+ const c=career,rt=rivalTeam();if(!rt||rt===c.team.name||!c.schedule.length)return;
+ let i=c.schedule.findIndex(o=>o.name===rt);
+ if(i<0){const t=oppPool(c.stage).find(x=>x.name===rt);if(!t)return;i=Math.min(c.schedule.length-1,Math.max(c.week,Math.floor(c.schedule.length*0.7)));c.schedule[i]={name:t.name,short:t.short,abbr:abbr(t),color:t.color,alt:t.alt,rating:oppRating(c.stage,t)+3};}
+ c.schedule.forEach(o=>o.rival=o.name===rt);
+}
+function setRival(c){
+ if(!c.rival){const t=pick(HS_TEAMS.filter(x=>x.name!==c.team.name));c.rival={hs:t.name,col:null,pro:null};}
+ placeRival();return c.rival.hs;
+}
+const STORY=[
+ {id:'hs1',when:c=>c.stage==='HS'&&c.year===1&&c.week===0,speaker:'Coach Hargrove',title:'Day One',
+  text:c=>`The whistle cuts through the August heat. Coach Hargrove looks you up and down. "${escH(c.name)}, right? Freshmen don't play on Fridays in my program. You want snaps, you take them from somebody."<br><br>Your mom is in the bleachers anyway, holding a sign with #${c.num} on it.`,
+  choices:[{label:'Stay late every night',res:'You run extra reps until the stadium lights shut off.',fx:c=>{bumpTop(c,2,1);return '+1 to your top two skills';}},
+           {label:'Study film with the seniors',res:'The seniors teach you how to read a defense before the snap.',fx:c=>{bump(c,'awr',2);return '+2 Awareness';}}]},
+ {id:'hs1rival',when:c=>c.stage==='HS'&&c.year===1&&c.week===2,speaker:'Marcus, your teammate',title:'The Kid Across Town',
+  text:c=>{const t=setRival(c);return `Marcus slides his phone across the bench. A highlight video, already at 40,000 views.<br><br>"That's <span class="rv">${RIVAL}</span>. Freshman at ${t}. Everyone says he's the best ${c.pos} in the state. Everyone says you're second."<br><br>You've never even met him. You already can't stand him. <b>You'll face him later this season.</b>`;}},
+ {id:'hs2',when:c=>c.stage==='HS'&&c.year===2&&c.week===0,speaker:'Coach Hargrove',title:'Varsity',
+  text:c=>`Hargrove tapes the new depth chart to the locker room door. Your name is at the top. Starter.<br><br>He doesn't smile. "Don't make me regret it."<br><br>Somewhere across town, ${RIVAL} is a starter too.`},
+ {id:'hs3',when:c=>c.stage==='HS'&&c.year===3&&c.week===0,speaker:'Mom',title:'Letters',
+  text:c=>`Your mom spreads envelopes across the kitchen table. Camp invites, questionnaires, a handwritten note from a college coach.<br><br>"A scout from Crimson Tech is coming to your <b>Week 4</b> game," she says. "No pressure."<br><br>There is a lot of pressure. <b>Win that game to impress the scout.</b>`},
+ {id:'hs4',when:c=>c.stage==='HS'&&c.year===4&&c.week===0,speaker:'Coach Hargrove',title:'Captain',
+  text:c=>`On the first day of senior year, Hargrove hands you the C patch.<br><br>"Four years ago you were a freshman nobody wanted to play. Now it's your team. How are you going to lead it?"`,
+  choices:[{label:'Lead by example',res:'First one in, last one out. The team follows.',fx:c=>{c.sp+=2;return '+2 skill points';}},
+           {label:'Fire them up',res:'Your pregame speech goes viral in the school group chat.',fx:c=>{c.team.rating+=3;return 'Team rating +3 this season';}}]},
+ {id:'col1',when:c=>c.stage==='COL'&&c.year===1&&c.week===0,speaker:'Coach Ramirez',title:'Small Fish, Big Pond',
+  text:c=>`${c.team.name} has 110 players and every one of them was the best player in their town.<br><br>Position coach Ramirez doesn't learn your name for a week. "You're talented. So is everybody here. What are you going to do about it?"`,
+  choices:[{label:'Live in the weight room',res:'You put on 12 pounds of muscle by October.',fx:c=>{bump(c,'str',2);bump(c,'car',1);return '+2 Strength, +1 Ball Security';}},
+           {label:'Live in the film room',res:'Ramirez catches you watching tape at midnight. He finally learns your name.',fx:c=>{bump(c,'awr',3);return '+3 Awareness';}}]},
+ {id:'col1rival',when:c=>c.stage==='COL'&&c.year===1&&c.week===2,speaker:'Group chat',title:'Old Rival, New Stage',
+  text:c=>{if(!c.rival)setRival(c);if(!c.rival.col){const t=pick(COLLEGES.filter(x=>x.tier===5&&x.name!==c.team.name));c.rival.col=t.name;}placeRival();
+   return `${RIVAL} committed to <b>${c.rival.col}</b>. He's already on the cover of a preseason magazine.<br><br>Somebody tags you under the post: "remember when people compared these two? lol"<br><br>You screenshot it. For motivation. <b>${c.rival.col} is on your schedule.</b>`;}},
+ {id:'col2nil',when:c=>c.stage==='COL'&&c.year===2&&c.week===2,speaker:'Local car dealership',title:'The Offer',
+  text:c=>`A car dealership near campus wants you in their TV commercial. $15,000 and a truck to drive for a year.<br><br>Coach Ramirez says it's your call, but filming means skipping a week of extra practice.`,
+  choices:[{label:'Take the deal',res:'You wave at the camera in front of 40 pickup trucks. Your mom watches it 30 times.',fx:c=>{c.money+=0.015;return '+$15,000';}},
+           {label:'Stay focused',res:'You spend the week on the practice field instead.',fx:c=>{c.sp+=2;return '+2 skill points';}}]},
+ {id:'col3',when:c=>c.stage==='COL'&&c.year===3&&c.week===0,speaker:'Mom',title:'Draft Talk',
+  text:c=>`Pro scouts call the house now. Mom writes every name on a notepad by the phone.<br><br>"Whatever happens," she says, "you're finishing that degree." Then she shows you a mock draft. ${RIVAL} is projected in the top 10. You're... not.<br><br>Yet.`},
+ {id:'pro1',when:c=>c.stage==='PRO'&&c.year===1&&c.week===0,speaker:'Dante Reeves, 12-year veteran',title:'Rookie',
+  text:c=>`Your locker is next to Dante Reeves, a 12-year veteran with two rings. He watches you tape your wrists.<br><br>"Rookie. You want to last in this league, or you want to be famous for a year?"`,
+  choices:[{label:'"I want to last."',res:'Reeves nods and shows you his whole routine: sleep, film, recovery.',fx:c=>{bump(c,'awr',2);bump(c,'car',1);return '+2 Awareness, +1 Ball Security';}},
+           {label:'"Why not both?"',res:'He laughs. "We\'ll see, rookie."',fx:c=>{c.sp+=2;return '+2 skill points';}}]},
+ {id:'pro1rival',when:c=>c.stage==='PRO'&&c.year===1&&c.week===2,speaker:'Sports radio',title:'Same League',
+  text:c=>{if(!c.rival)setRival(c);if(!c.rival.pro){const t=pick(PROS.filter(x=>x.name!==c.team.name));c.rival.pro=t.name;}placeRival();
+   return `"...and ${RIVAL} has been everything the ${c.rival.pro} hoped for. But you know who's been quietly good? That rookie, ${escH(c.name)}."<br><br>Quietly good. You turn the radio off. <b>The ${c.rival.pro} are on your schedule.</b>`;}},
+ {id:'pro30',when:c=>c.stage==='PRO'&&c.age>=30&&c.week===0,speaker:'Team trainer',title:'Thirty',
+  text:c=>`Your knees make a noise getting out of bed now. The team trainer slides a recovery plan across the desk: ice baths, yoga, more sleep, less fun.`,
+  choices:[{label:'Commit to recovery',res:'You feel younger than you are.',fx:c=>{c.recovery=true;return 'You age slower from now on';}},
+           {label:'Grind like a rookie',res:'Pain is temporary. Film is forever.',fx:c=>{c.sp+=3;return '+3 skill points';}}]}
+];
+function pendingStory(){const c=career;if(!c)return null;c.story=c.story||{};return STORY.find(b=>!c.story[b.id]&&b.when(c))||null;}
+function showStory(b){
+ const c=career;c.story[b.id]=true;const txt=b.text(c);save();
+ const body=`<div class="mt" style="margin-top:5vh;letter-spacing:3px;text-align:center">STORY · ${yearLabel().toUpperCase()}</div><h2>${b.title}</h2>
+ <div class="card story"><div class="spk">${b.speaker}</div><p>${txt}</p></div>`;
+ if(!b.choices){showInfo(body+`<button class="btn green" onclick="showHub()">Continue</button>`);return;}
+ window._storyB=b;
+ showInfo(body+b.choices.map((ch,i)=>`<button class="btn ${i?'alt':''}" onclick="storyPick(${i})">${ch.label}</button>`).join(''));
+}
+function storyPick(i){const b=window._storyB;if(!b)return;window._storyB=null;const ch=b.choices[i],fx=ch.fx(career);save();
+ showInfo(`<h2>${b.title}</h2><div class="card story" style="text-align:center"><p>${ch.res}</p><div class="tag" style="margin-top:10px">${fx}</div></div><button class="btn green" onclick="showHub()">Continue</button>`);}
+function headline(S,win,opp,you,them){
+ const n=escH(career.name),tds=S.ptd+S.rtd+S.rectd,yds=S.pyd+S.ryd+S.recyd,me=career.team.short,os=opp.short;
+ if(opp.rival)return win?`${n} wins the rivalry as the ${me} take down ${RIVAL} and the ${os}`:`${RIVAL} gets bragging rights as the ${os} beat ${n} and the ${me}`;
+ if(S.int>=2)return `Rough night: ${n} throws ${S.int} picks in ${win?'an ugly win':'a loss'} to the ${os}`;
+ if(S.fum)return `${n} fumble ${win?"doesn't cost":'hurts'} the ${me} against the ${os}`;
+ if(tds>=3)return `${n} scores ${tds} touchdowns in a ${you}-${them} ${win?'win':'loss'} over the ${os}`;
+ if(yds>=150)return `${n} piles up ${yds} yards as the ${me} ${win?'beat':'fall to'} the ${os}`;
+ if(win&&you-them>=17)return `${me} blow out the ${os}, ${you}-${them}`;
+ if(win&&you-them<=3)return `Thriller! ${me} edge the ${os}, ${you}-${them}`;
+ return win?`${me} beat the ${os}, ${you}-${them}`:`${os} hand the ${me} a ${you}-${them} loss`;
+}
 
 /* ================= SEASON FLOW ================= */
 function advance(win){
@@ -591,7 +694,12 @@ function finishGame(you,them,S,opp,simmed,note){
  if(win)career.record.w++;else career.record.l++;
  const roundName=career.inPost?career.postList[career.postRound]:null;
  let xp=gameXP(S,win);if(simmed)xp*=0.5;
- const sp=Math.max(1,Math.round(xp/90));career.sp+=sp;
+  let sp=Math.max(1,Math.round(xp/90));
+ let extra='';
+ if(opp.rival&&win){sp+=2;extra+=`<div class="mt" style="margin-top:6px">🔥 Rivalry win bonus: +2</div>`;}
+ if(career.stage==='HS'&&career.year===3&&!career.inPost&&career.week===3){career.scoutBonus=win?3:1;extra+=`<div class="mt" style="margin-top:6px">🔎 The Crimson Tech scout ${win?'left impressed. Your recruiting stock went up!':'took notes, but you needed the win.'}</div>`;}
+ career.sp+=sp;
+ const hl=headline(S,win,opp,you,them);
  career.lastGame={opp:opp.name,you,them,win};
  const over=advance(win);
  save();
@@ -600,8 +708,9 @@ function finishGame(you,them,S,opp,simmed,note){
  showInfo(`<div class="mt" style="margin-top:6vh;letter-spacing:3px">${roundName?roundName.toUpperCase():'FINAL'}${simmed?' · SIMULATED':''}</div>
  <div class="big ${win?'win':'loss'}" style="margin:10px 0">${champ?'CHAMPIONS!':win?'VICTORY':'DEFEAT'}</div>
  <div class="card" style="text-align:center"><div style="font-size:30px;font-weight:900">${abbr(career.team)} ${you} – ${them} ${opp.abbr}</div><div class="mt">vs ${opp.name}${note?` · ${note}`:''}</div></div>
+ <div class="card"><h3>📰 Headline</h3><div class="headline">${hl}</div></div>
  <div class="card"><h3>Your Game</h3><div style="font-size:16px;font-weight:700">${statLine(S,career.pos)}</div>${S.bt?`<div class="mt">Broken tackles: ${S.bt}</div>`:''}</div>
- <div class="card" style="text-align:center"><div class="mt">Skill points earned</div><div class="big gold">+${sp}</div></div>
+ <div class="card" style="text-align:center"><div class="mt">Skill points earned</div><div class="big gold">+${sp}</div>${extra}</div>
  <button class="btn green" onclick="${over?'seasonEnd()':'showHub()'}">Continue</button>`);
 }
 function simStats(){
@@ -641,6 +750,7 @@ function progress(){
  for(const k of POS_ATTRS[c.pos]){
   let d=st==='HS'?Math.round(rand(2,4)):st==='COL'?Math.round(rand(1,3)):age<27?Math.round(rand(0,2)):age<31?Math.round(rand(-1,1)):Math.round(rand(-3,-1));
   if(age>=31&&(k==='spd'||k==='agi'))d-=1;
+  if(c.recovery&&d<0)d=Math.ceil(d/2);
   const nv=clamp(c.attrs[k]+d,25,99);ch[k]=nv-c.attrs[k];c.attrs[k]=nv;
  }
  return ch;
@@ -655,7 +765,7 @@ function afterSeason(){
  if(c.age>=37){showInfo(`<h2>FATHER TIME</h2><div class="card" style="text-align:center">You're ${c.age} now. Want to keep playing or hang up the cleats?</div><button class="btn green" onclick="showHub()">Keep Playing</button><button class="btn red" onclick="retire()">Retire</button>`);return;}
  showHub();
 }
-function recruitScore(){const hs=career.careerStats.HS,fpg=hs.gp?fantasy(hs)/hs.gp:10;return ovr()+clamp((fpg-14)*0.6,-4,6)+career.awards.filter(a=>a.includes('HS ')).length*1.5;}
+function recruitScore(){const hs=career.careerStats.HS,fpg=hs.gp?fantasy(hs)/hs.gp:10;return ovr()+clamp((fpg-14)*0.6,-4,6)+career.awards.filter(a=>a.includes('HS ')).length*1.5+(career.scoutBonus||0);}
 function showRecruiting(){
  const sc=recruitScore(),th={5:72,4:64,3:56,2:0};
  const tiers=[5,4,3,2].filter(t=>sc>=th[t]).slice(0,2);
@@ -704,7 +814,7 @@ function retire(){
 }
 
 /* ================= GAME STATE ================= */
-let G=null,P=null,inGame=false,paused=false,ballMesh,landRing;
+let G=null,P=null,inGame=false,paused=false,ballMesh,landRing,timeRing;
 const keys={};const input={jx:0,jy:0};
 function blockFactor(){return clamp(1+(G.teamRating-G.oppRating)*0.025,0.55,1.8);}
 function startGame(){
@@ -784,12 +894,12 @@ function clearPlay(){
  if(P){[...P.O,...P.D].forEach(e=>scene.remove(e.mesh));}
  if(guideGroup){scene.remove(guideGroup);guideGroup=null;}
  if(lineGroup){scene.remove(lineGroup);lineGroup=null;}
- landRing.visible=false;$('badges').innerHTML='';badgeEls=null;
+ landRing.visible=false;if(timeRing)timeRing.visible=false;$('badges').innerHTML='';badgeEls=null;
  P=null;renderActions('');
 }
 function mkEnt(side,role,x,y,look,num,isUser){
  const mesh=makePlayerMesh(look,num,isUser);scene.add(mesh);
- return {side,role,x,y,sx:x,sy:y,vx:0,vy:0,face:side==='O'?Math.PI:0,spd:7,mesh,blockT:0,blocker:null,eng:null,stun:0,tackleCD:0,anim:Math.random()*6,isUser,down:0,jukeT:0,jukeCD:0,truckT:0,truckCD:0,route:null,ri:0,path:null,pi:0,delay:0};
+ return {side,role,x,y,sx:x,sy:y,vx:0,vy:0,face:side==='O'?Math.PI:0,spd:7,mesh,blockT:0,blocker:null,eng:null,stun:0,tackleCD:0,anim:Math.random()*6,isUser,down:0,jukeT:0,jukeCD:0,stam:100,sprinting:false,trucking:false,route:null,ri:0,path:null,pi:0,delay:0};
 }
 function ribbon(group,pts,color,op){
  const m=new THREE.MeshBasicMaterial({color,transparent:true,opacity:op,depthWrite:false});
@@ -856,7 +966,7 @@ function tipFor(){
  if(p.type==='run')return 'Handoff play. Watch your back work!';
  return kb?'Run the yellow route · E = Call for ball · get to the green ring to catch':'Run the yellow route · CALL FOR BALL when open · catch at the green ring';
 }
-function setTip(t){$('tip').textContent=t;$('tip').style.display=t?'block':'none';}
+function setTip(t){$('tip').textContent='';$('tip').style.display='none';}
 function snap(){if(!P||P.phase!=='pre'||paused)return;P.phase='live';P.t=0;sfx.hike();ac();}
 
 /* ================= PLAY LOGIC ================= */
@@ -877,7 +987,7 @@ function updateLive(dt){
  if(C&&C.role==='QB'&&p.type==='pass'&&!P.thrown&&C.y>P.los+0.3&&!P.qbRun){P.qbRun=true;P.runPhase=true;P.runT=P.t;if(C.isUser)flash('SCRAMBLE!');}
  if(guideGroup&&guideGroup.parent&&(P.caught||P.qbRun||(P.handed&&P.t>P.runT+1.6)))scene.remove(guideGroup);
  const all=P.O.concat(P.D);
- for(const e of all){e.tackleCD-=dt;e.jukeT-=dt;e.jukeCD-=dt;e.truckT-=dt;e.truckCD-=dt;if(e.down>0)e.down-=dt;}
+ for(const e of all){e.tackleCD-=dt;e.jukeT-=dt;e.jukeCD-=dt;if(e.down>0)e.down-=dt;}
  for(const e of P.O){if(e.isUser)userControl(e,dt);else aiOff(e,dt);}
  for(const d of P.D)aiDef(d,dt);
  for(const e of all){e.x+=e.vx*dt;e.y+=e.vy*dt;e.x=clamp(e.x,-HALF_W-4,HALF_W+4);e.y=clamp(e.y,-12,112);}
@@ -900,10 +1010,15 @@ function readInput(){
  if(x||y){const m=Math.hypot(x,y);return {x:x/m,y:y/m};}
  return {x:input.jx,y:input.jy};
 }
+const touch={sprint:false,truck:false};
 function userControl(u,dt){
  if(u.stun>0){u.stun-=dt;steerVel(u,0,0,dt);return;}
  const inp=readInput(),m=Math.min(1,Math.hypot(inp.x,inp.y));
- const s=u.spd*(u.truckT>0?0.9:1);
+ const wantSprint=keys.ShiftLeft||keys.ShiftRight||touch.sprint;
+ u.trucking=carrier()===u&&(keys.Space||touch.truck);
+ u.sprinting=wantSprint&&u.stam>1&&m>0.2&&!u.trucking;
+ if(u.sprinting)u.stam=Math.max(0,u.stam-24*dt);else u.stam=Math.min(100,u.stam+(m>0.2?10:18)*dt);
+ const s=u.spd*(u.sprinting?1:0.84)*(u.trucking?0.72:1);
  if(m>0.08){const n=Math.hypot(inp.x,inp.y);steerVel(u,inp.x/n*s*m,inp.y/n*s*m,dt);}else steerVel(u,0,0,dt);
 }
 function aiOff(e,dt){
@@ -986,7 +1101,7 @@ function aiDef(d,dt){
 function tryTackle(d,c){
  d.tackleCD=0.55;
  let p=0.74+(G.oppRating-65)*0.006;
- if(c.isUser){const a=career.attrs;p-=(a.agi-50)*0.0025+(a.str-50)*0.002;if(c.jukeT>0)p-=0.22+a.agi*0.004;if(c.truckT>0)p-=0.12+a.str*0.0045;}
+ if(c.isUser){const a=career.attrs;p-=(a.agi-50)*0.0025+(a.str-50)*0.002;if(c.jukeT>0)p-=0.22+a.agi*0.004;if(c.trucking)p-=0.16+a.str*0.005;}
  else p-=(G.teamRating-65)*0.004;
  const sack=c.role==='QB'&&P.play.type==='pass'&&!P.thrown&&!P.qbRun;
  if(sack)p+=0.12;
@@ -1023,8 +1138,9 @@ function resolvePass(){
  let dd=99;for(const d of P.D){if(d.stun>0||d.blockT>0)continue;const x=Math.hypot(d.x-lx,d.y-ly);if(x<dd)dd=x;}
  if(dd<1.15&&dd<dr-0.4){const ip=clamp(0.22+(G.oppRating-65)*0.005,0.1,0.4);if(Math.random()<ip)return endPlay('int');return endPlay('inc','defended');}
  if(r&&dr<1.7){
-  let cp=r.isUser?0.58+career.attrs.cat*0.0042:0.62+G.teamRating*0.0028;
-  if(dd<2.2)cp-=(2.2-dd)*0.22;if(dr>0.9)cp-=(dr-0.9)*0.25;cp=clamp(cp,0.1,0.97);
+  let cp=r.isUser?0.58+career.attrs.cat*0.0042:0.62+G.teamRating*0.0028,dpen=1;
+  if(r.isUser){const k=P.catchPress;P.catchMiss=!k;if(!k)cp-=0.35;else if(k.rem<=0.22){cp+=0.2;dpen=0.5;}else if(k.rem<=0.45)cp+=0.05;else cp-=0.18;}
+  if(dd<2.2)cp-=(2.2-dd)*0.22*dpen;if(dr>0.9)cp-=(dr-0.9)*0.25;cp=clamp(cp,0.1,0.97);
   if(Math.random()<cp){B.state='held';B.holder=r;P.caught=true;P.runPhase=true;P.runT=P.t;P.D.forEach(d=>d.delay=0.15);sfx.catch();if(r.isUser)flash('CAUGHT IT!');if(r.y>=100)return endPlay('td',100);return;}
   return endPlay('inc',r.isUser?'drop':'');
  }
@@ -1049,7 +1165,7 @@ function computeResult(kind,y,extra){
  if(kind==='fumble'&&c===u)S.fum++;
  switch(kind){
   case 'td':r.title='TOUCHDOWN!';r.color='#ffd23f';r.sub=`${gain}-yard ${P.caught?'catch':'run'}`;break;
-  case 'inc':r.title=extra==='drop'?'DROPPED!':extra==='defended'?'BROKEN UP':'INCOMPLETE';r.color='#cbd5e1';break;
+  case 'inc':r.title=extra==='drop'?'DROPPED!':extra==='defended'?'BROKEN UP':'INCOMPLETE';r.color='#cbd5e1';if(extra==='drop'&&P.catchMiss)r.sub=touchMode?'Tap CATCH as the rings line up':'Left click as the white ring closes';break;
   case 'int':r.title='INTERCEPTED!';r.color='#ff5a5a';break;
   case 'fumble':r.title='FUMBLE!';r.color='#ff5a5a';r.sub='Defense recovers';break;
   case 'sack':r.title='SACKED';r.sub=`${gain} yards`;r.color='#ff8a5a';break;
@@ -1083,14 +1199,17 @@ function hideBanner(){$('banner').classList.remove('on');}
 function flash(t){const f=$('flash');f.textContent=t;f.classList.add('on');clearTimeout(flashTO);flashTO=setTimeout(()=>f.classList.remove('on'),900);}
 let actKey=null;
 function renderActions(key){
- if(key===actKey)return;actKey=key;
- const a=$('acts');a.innerHTML='';
+ if(key===actKey)return;actKey=key;touch.sprint=false;touch.truck=false;
+ const a=$('acts');a.innerHTML='';renderControls(key);
  $('snapBtn').style.display=key==='snap'?'block':'none';
  $('joyZone').style.display=(key&&key!=='snap')||key==='live'?'block':'none';
- const mk=(cls,label,fn)=>{const b=document.createElement('button');b.className='ab2 '+cls;b.textContent=label;b.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();fn();});a.appendChild(b);};
- if(key==='run'){mk('t','TRUCK',doTruck);mk('j','JUKE',doJuke);}
- else if(key==='qb'){mk('j','JUKE',doJuke);}
- else if(key==='call'){mk('cb','CALL FOR BALL',callBall);}
+ const mk=(cls,label,fn)=>{const b=document.createElement('button');b.className='ab2 '+cls;b.textContent=label;b.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();fn();});a.appendChild(b);return b;};
+ const hold=(cls,label,flag)=>{const b=mk(cls,label,()=>{touch[flag]=true;b.classList.add('on');});const off=e=>{touch[flag]=false;b.classList.remove('on');};['pointerup','pointercancel','pointerleave'].forEach(t=>b.addEventListener(t,off));};
+ if(key==='run'){hold('t','HOLD TRUCK','truck');mk('j','JUKE',doJuke);hold('s','SPRINT','sprint');}
+ else if(key==='qb'){mk('j','JUKE',doJuke);hold('s','SPRINT','sprint');}
+ else if(key==='call'){mk('cb','CALL FOR BALL',callBall);hold('s','SPRINT','sprint');}
+ else if(key==='catch'){mk('ca','CATCH',catchPress);hold('s','SPRINT','sprint');}
+ else if(key==='live'){hold('s','SPRINT','sprint');}
 }
 function actionKey(){
  if(!inGame||!P||paused)return '';
@@ -1098,12 +1217,43 @@ function actionKey(){
  if(P.phase!=='live')return '';
  const u=P.user,c=carrier();
  if(canUserThrow())return 'qb';
- if(c===u)return 'run';
+  if(c===u)return 'run';
+ if(P.ball.state==='air'&&P.ball.target===u)return 'catch';
  if(u!==P.qb&&!P.thrown&&P.play.type==='pass'&&u.route&&P.ball.state==='held')return 'call';
  return 'live';
 }
 function doJuke(){if(!P||P.phase!=='live')return;const u=P.user;if(carrier()!==u||u.jukeCD>0)return;u.jukeT=0.45;u.jukeCD=1.1;const inp=readInput();const side=Math.sign(inp.x)||(Math.random()<.5?-1:1);u.vx+=side*6;flash('JUKE!');sfx.juke();}
-function doTruck(){if(!P||P.phase!=='live')return;const u=P.user;if(carrier()!==u||u.truckCD>0)return;u.truckT=0.55;u.truckCD=1.4;flash('TRUCK!');sfx.thud();}
+function catchPress(){if(!P||P.phase!=='live')return;const B=P.ball;if(B.state!=='air'||B.target!==P.user)return;if(P.catchPress&&P.catchPress.rem<=0.45)return;const rem=B.T-B.t;P.catchPress={rem};flash(rem<=0.22?'PERFECT TIMING!':rem<=0.45?'GOOD TIMING':'TOO EARLY! TRY AGAIN');if(rem<=0.45)sfx.catch();}
+const touchMode=!matchMedia('(pointer:fine)').matches;
+if(touchMode)document.body.classList.add('touch');
+function renderControls(key){
+ const el=$('ctl');
+ const T=touchMode;
+ const K={move:T?'STICK':'WASD',sprint:T?'SPRINT':'SHIFT',truck:T?'HOLD TRUCK':'HOLD SPACE',juke:T?'JUKE':'RIGHT CLICK',catch:T?'CATCH':'LEFT CLICK',throw:T?'TAP #':'1-5 / CLICK #',call:T?'CALL':'E',snap:T?'SNAP':'SPACE'};
+ let title='',rows=[];
+ if(key==='snap'){const p=P.play,u=P.user;title='BEFORE THE SNAP';
+  const goal=p.type==='run'?(P.roles[p.carrier]===u?'You get the ball. Follow the yellow path.':'Run play. Hand it off and watch.'):u.role==='QB'?'Read the defense, then throw to an open receiver.':'Run the yellow route and get open.';
+  rows=[[K.snap,'Snap the ball'],['GOAL',goal],['NEED',`${G.toGo>=100-G.los?'Score a touchdown':G.toGo+' yards for a first down'}`]];}
+ else if(key==='qb'){title='YOU HAVE THE BALL (QB)';rows=[[K.throw,'Throw to that receiver. Green = open, red = covered'],[K.move,'Move around in the pocket'],[K.sprint,'Sprint (uses stamina)'],[K.juke,'Juke a pass rusher'],['BLUE LINE','Run past it to scramble (no more throws)']];}
+ else if(key==='run'){title='RUN THE BALL';rows=[[K.move,'Run. Find the gaps'],[K.sprint,'Sprint (uses stamina)'],[K.truck,'Truck: break tackles, but you slow down'],[K.juke,'Juke: quick cut to dodge a tackle'],['SIDELINE','Going out of bounds ends the play']];}
+ else if(key==='call'){title='GET OPEN';rows=[[K.move,'Run your yellow route'],[K.sprint,'Sprint to beat your defender'],[K.call,'Call for the ball when you\'re open']];}
+ else if(key==='catch'){title='BALL IS COMING TO YOU!';rows=[[K.move,'Get to the green ring'],[K.catch,'CATCH right as the white ring closes on the green one'],[K.sprint,'Sprint to get there in time']];}
+ else if(key==='live'){title='PLAY IS LIVE';rows=[[K.move,'Move'],[K.sprint,'Sprint'],['WATCH','Your teammate has the ball']];}
+ if(!title){el.classList.remove('on');return;}
+ const showSt=key!=='snap';
+ el.innerHTML=`<div class="ct">${title}</div>${rows.map(r=>`<div class="r"><kbd>${r[0]}</kbd><span>${r[1]}</span></div>`).join('')}${showSt?'<div class="st"><i id="stamBar"></i></div><div class="sl">STAMINA</div>':''}`;
+ el.classList.add('on');
+}
+function updateCatchCue(){
+ const cue=$('catchCue');
+ if(!P||P.phase!=='live'||P.ball.state!=='air'||P.ball.target!==P.user){cue.style.display='none';timeRing.visible=false;return;}
+ const B=P.ball,rem=B.T-B.t;
+ timeRing.visible=rem<1.2;timeRing.position.set(B.tx,0.07,-B.ty);
+ const sc=1+Math.max(0,rem)*2.4;timeRing.scale.set(sc,1,sc);
+ const good=rem<=0.22;timeRing.material.color.set(good?0x5cf08a:0xffffff);
+ cue.style.display=rem<1.2&&!(P.catchPress&&P.catchPress.rem<=0.45)?'block':'none';
+ cue.textContent=good?(touchMode?'TAP CATCH NOW!':'CLICK NOW!'):'GET READY...';cue.style.color=good?'#5cf08a':'#fff';
+}
 function callBall(){if(P&&P.phase==='live'&&!P.thrown&&P.user!==P.qb){P.callBall=true;flash('THROW IT!');}}
 function canUserThrow(){return !!(P&&P.phase==='live'&&P.user.role==='QB'&&P.play.type==='pass'&&P.ball.state==='held'&&P.ball.holder===P.user&&!P.qbRun&&!P.thrown);}
 const BADGE_ROLES=['WR1','WR2','WR3','TE','RB'];
@@ -1142,14 +1292,17 @@ addEventListener('keydown',e=>{
  if(e.code==='Escape'){paused?closePause():openPause();return;}
  if(paused||!P)return;
  if((e.code==='Enter'||e.code==='Space')&&P.phase==='pre'){snap();return;}
- if(e.code==='Space')doJuke();
- if(e.code==='KeyF')doTruck();
+ if(e.code==='KeyC'||e.code==='KeyQ')doJuke();
  if(e.code==='KeyE')callBall();
+ if(e.code==='KeyF')catchPress();
  const m=e.code.match(/^Digit([1-5])$/);if(m)qbThrow(+m[1]-1);
  if(P.phase==='dead'&&e.code==='Enter'&&P.deadT<1.3)P.deadT=0;
 });
 addEventListener('keyup',e=>{keys[e.code]=false;});
 $('snapBtn').addEventListener('pointerdown',e=>{e.preventDefault();snap();});
+canvas.addEventListener('pointerdown',e=>{if(!inGame||!P||paused)return;if(e.button===0)catchPress();else if(e.button===2)doJuke();});
+canvas.addEventListener('contextmenu',e=>e.preventDefault());
+addEventListener('blur',()=>{for(const k in keys)keys[k]=false;});
 (function joystick(){
  const z=$('joyZone'),base=$('joyBase'),knob=$('joyKnob');let id=null,ox=0,oy=0;const R=55;
  z.addEventListener('pointerdown',e=>{id=e.pointerId;z.setPointerCapture(id);const r=z.getBoundingClientRect();ox=e.clientX;oy=e.clientY;base.style.left=(e.clientX-r.left-60)+'px';base.style.top=(e.clientY-r.top-60)+'px';base.style.bottom='auto';knob.style.transform='translate(0,0)';});
@@ -1207,7 +1360,7 @@ function loop(now){
    if(P.phase==='live'){P.t+=dt;updateLive(dt);}
    else if(P.phase==='dead'){P.deadT-=dt;const all=P.O.concat(P.D);for(const e of all){steerVel(e,0,0,dt*0.6);e.x+=e.vx*dt;e.y+=e.vy*dt;if(e.down>0&&e.down<5)e.down-=dt;}if(P.deadT<=0&&!P.applied){P.applied=true;applyResult(P.res);}}
   }
-  if(P){updateCamera(dt);updateMeshes(dt);updateBadges();}
+  if(P){updateCamera(dt);updateMeshes(dt);updateBadges();updateCatchCue();const sb=$('stamBar');if(sb&&P.user)sb.style.width=P.user.stam.toFixed(0)+'%';}
   renderActions(actionKey());
  } else if(inGame){updateCamera(dt);ballMesh.visible=false;renderActions('');}
  else{idleCamera(now);ballMesh.visible=false;}
