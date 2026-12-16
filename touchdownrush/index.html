@@ -97,14 +97,37 @@ th{opacity:.6;font-size:11px;text-transform:uppercase;letter-spacing:1px}
 .modal .card{background:rgba(12,20,38,.97);max-width:420px;text-align:center}
 .dl{font-size:15px;margin:6px 0;font-weight:700}
 .toast{position:fixed;top:30%;left:50%;transform:translateX(-50%);background:rgba(8,14,28,.92);border:1px solid #ffd166;padding:10px 16px;border-radius:12px;font-weight:800;z-index:40;font-size:14px;text-align:center;max-width:90vw}
+#login .lbox{width:100%;max-width:400px}
+#login label{display:block;font-size:12px;font-weight:800;letter-spacing:1px;opacity:.75;margin:12px 0 6px;text-transform:uppercase}
+#lmsg{min-height:20px;font-weight:800;font-size:14px;color:#ff8a8a;margin-top:10px;text-align:center}
+#lmsg.ok{color:#5cf08a}
+.note{font-size:13px;opacity:.75;text-align:center;margin-top:12px;line-height:1.4}
+#acct{font-size:13px;opacity:.85;margin:-14px 0 18px;text-align:center}
+#acct a{color:#ffd166;font-weight:800;cursor:pointer;text-decoration:underline}
+#cfm .card{text-align:center;max-width:380px;background:rgba(12,20,38,.98)}
+#cfm{z-index:50;position:fixed}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
 
+<div id="login" class="screen">
+  <div class="logo">TOUCHDOWN<br>RUSH</div>
+  <div class="sub">ROOKIE TO LEGEND · FOOTBALL CAREER</div>
+  <form class="card lbox" id="lform">
+    <label for="lu">Username</label><input id="lu" maxlength="16" autocomplete="username" spellcheck="false" autocapitalize="off">
+    <label for="lp">PIN</label><input id="lp" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" placeholder="4 to 6 digits">
+    <div id="lmsg" role="alert"></div>
+    <button class="btn green" id="go" type="submit" style="width:100%;margin:12px 0 0">Play</button>
+    <p class="note">Same account as Highway Rush, Reel Rush and Casino Rush. New here? Pick a username and PIN to make one. Your career saves to your account, so it works on any device.</p>
+  </form>
+  <button class="btn alt small" onclick="goHub()">🎮 My Games</button>
+</div>
+<div id="cfm" class="modal"></div>
 <div id="title" class="screen">
   <div class="logo">TOUCHDOWN<br>RUSH</div>
   <div class="sub">ROOKIE TO LEGEND · FOOTBALL CAREER</div>
+  <div id="acct"></div>
   <button class="btn green" id="btnContinue" onclick="continueCareer()">Continue Career</button>
   <button class="btn" onclick="showCreate()">New Career</button>
   <button class="btn alt" onclick="showSettings('title')">Settings</button>
@@ -249,10 +272,21 @@ const PLAYS={
 /* ================= SETTINGS / SAVE ================= */
 let settings={drives:4,cam:'close',sound:true};
 try{const s=JSON.parse(localStorage.getItem(SET_KEY)||'null');if(s)settings=Object.assign(settings,s);}catch(e){}
-function saveSettings(){try{localStorage.setItem(SET_KEY,JSON.stringify(settings));}catch(e){}}
+function saveSettings(){try{localStorage.setItem(SET_KEY,JSON.stringify(settings));}catch(e){}save();}
 let career=null;
-function save(){try{if(career)localStorage.setItem(SAVE,JSON.stringify(career));}catch(e){}}
-function loadSave(){try{const s=localStorage.getItem(SAVE);return s?JSON.parse(s):null;}catch(e){return null;}}
+/* ---- accounts: same username + PIN as Highway Rush, Reel Rush and Casino Rush ---- */
+const SB={url:'https://falyudhwaqusuqhevdtn.supabase.co',key:'sb_publishable_Ozsdj3m9Rs3Nm_woORm2_w_mxHJVWvJ'};
+let user=null,pin=null,cloud=false,pushT=null;
+async function rpc(fn,args,keep){const r=await fetch(SB.url+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:SB.key,'Content-Type':'application/json'},body:JSON.stringify(args),keepalive:!!keep});if(!r.ok)throw new Error('HTTP '+r.status);return r.json();}
+const lsGet=k=>{try{return JSON.parse(localStorage.getItem(k));}catch(e){return null;}};
+const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}};
+const userKey=n=>'tdrush_u_'+String(n||user||'').toLowerCase();
+function pushNow(keep){clearTimeout(pushT);pushT=null;if(!cloud||!user||!pin)return;rpc('td_save',{p_name:user,p_pin:pin,p_career:career,p_settings:settings},keep).then(r=>{if(r&&r.ok===false&&r.err==='wrong')toast('Could not save: please sign in again');}).catch(()=>{});}
+function save(){if(!user)return;lsSet(userKey(),{career,settings});clearTimeout(pushT);pushT=setTimeout(pushNow,1200);}
+function loadSave(){return career;}
+addEventListener('pagehide',()=>{if(pushT)pushNow(true);});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&pushT)pushNow(true);});
+function askConfirm(text,yesLabel,fn){const m=$('cfm');m.innerHTML=`<div class="card"><div style="font-weight:800;font-size:17px;margin:6px 0 14px">${text}</div><button class="btn red small" id="cfmY">${yesLabel}</button><button class="btn alt small" id="cfmN">Cancel</button></div>`;m.classList.add('show');$('cfmY').onclick=()=>{m.classList.remove('show');fn();};$('cfmN').onclick=()=>m.classList.remove('show');}
 
 /* ================= AUDIO ================= */
 let actx=null;
@@ -426,11 +460,46 @@ function nextOpp(){return career.inPost?career.postOpps[career.postRound]:career
 function nextLabel(){return career.inPost?career.postList[career.postRound]:`Week ${career.week+1} of ${career.schedule.length}`;}
 
 /* ================= SCREENS ================= */
-const SCREENS=['title','create','hub','train','statsS','settingsS','info'];
+const SCREENS=['login','title','create','hub','train','statsS','settingsS','info'];
 function showScreen(id){SCREENS.forEach(s=>$(s).classList.toggle('show',s===id));if(id)$(id).scrollTop=0;}
 function goHub(){try{window.top.location.href=HUB_URL;}catch(e){location.href=HUB_URL;}}
-function showTitle(){inGame=false;$('hud').classList.remove('show');$('btnContinue').style.display=loadSave()?'':'none';showScreen('title');}
-function continueCareer(){career=loadSave();if(career)showHub();}
+function showTitle(){if(!user)return showLogin();inGame=false;$('hud').classList.remove('show');$('btnContinue').style.display=career?'':'none';
+ $('acct').innerHTML=`Signed in as <b>${String(user).replace(/[&<>"']/g,'')}</b>${cloud?'':' (offline)'} · <a onclick="signOut()">Switch account</a>`;showScreen('title');}
+function showLogin(){inGame=false;$('hud').classList.remove('show');$('lu').value=$('lu').value||lsGet('td_last')||lsGet('cr_last')||lsGet('rr_last')||lsGet('hr_last')||'';$('lp').value='';lmsg('');showScreen('login');}
+function signOut(){if(pushT)pushNow();user=null;pin=null;cloud=false;career=null;showLogin();}
+function lmsg(t,ok){const m=$('lmsg');m.textContent=t||'';m.className=ok?'ok':'';}
+let signing=false;
+$('lform').addEventListener('submit',async e=>{
+ e.preventDefault();if(signing)return;
+ const name=$('lu').value.trim(),p=$('lp').value.trim();
+ if(!/^[A-Za-z0-9_]{3,16}$/.test(name)){lmsg('Username: 3 to 16 letters, numbers or _');$('lu').focus();return;}
+ if(!/^\d{4,6}$/.test(p)){lmsg('PIN must be 4 to 6 digits');$('lp').focus();return;}
+ signing=true;$('go').disabled=true;lmsg('Signing in…',true);
+ let res=null,net=false;
+ try{res=await rpc('td_login',{p_name:name,p_pin:p});}catch(err){net=true;}
+ signing=false;$('go').disabled=false;
+ const bad=t=>{lmsg(t);$('lp').value='';$('lp').focus();};
+ if(res&&res.ok){
+  user=res.name;pin=p;cloud=true;
+  let c=res.career||null;
+  if(res.tdNew){const loc=lsGet(userKey(user));if(loc&&loc.career)c=loc.career;else{const legacy=lsGet(SAVE);if(legacy&&legacy.pos){c=legacy;try{localStorage.removeItem(SAVE);}catch(e){}}}}
+  if(res.settings&&Object.keys(res.settings).length)settings=Object.assign(settings,res.settings);
+  return signedIn(c,res.new?'Account made! It works in all your Rush games.':'Welcome, '+user+'!',res.tdNew&&!!c);
+ }
+ if(res&&res.err==='wrong')return bad('Username taken / wrong PIN');
+ if(res&&res.err==='locked')return bad('Too many wrong PINs. Try again in 10 minutes.');
+ if(res&&res.err==='bad')return bad('Username: 3 to 16 letters, numbers or _. PIN: 4 to 6 digits.');
+ const loc=lsGet(userKey(name));
+ if(net&&loc){user=name;pin=null;cloud=false;if(loc.settings)settings=Object.assign(settings,loc.settings);return signedIn(loc.career||null,'Offline: saving on this device only',false);}
+ lmsg("Can't connect right now. Check your internet and try again.");
+});
+function signedIn(c,msg,pushIt){
+ lsSet('td_last',user);career=c;$('lp').value='';lmsg('');
+ if(career&&career.team)setFieldColors(career.team.color,career.team.color,career.team.short.toUpperCase(),'RUSH');
+ lsSet(userKey(),{career,settings});if(pushIt)pushNow();
+ toast(msg);showTitle();
+}
+function continueCareer(){if(career)showHub();}
 let cr={pos:'QB',hs:0};
 function showCreate(){
  const h=$('create');
@@ -446,8 +515,8 @@ function showCreate(){
 function startCareer(){
  const name=($('cName').value||'').trim().slice(0,16)||'Rookie';
  let num=parseInt($('cNum').value,10);if(isNaN(num))num=7;num=clamp(num,0,99);
- const old=loadSave();
- if(old&&!confirm('Start a new career? Your current career save will be replaced.'))return;
+ if(career&&!cr.ok){askConfirm('Start a new career? Your current career will be replaced.','Replace It',()=>{cr.ok=true;startCareer();});return;}
+ cr.ok=false;
  newCareer(name,cr.pos,num,cr.hs);
  showInfo(`<h2>WELCOME TO THE TEAM</h2><div class="card"><div class="pl"><div class="jn" style="background:${career.team.color}">#${num}</div><div><div class="nm">${name}</div><div class="mt">${POS_INFO[career.pos][0]} · ${career.team.name}</div></div><div class="ovr"><b>${ovr()}</b><span>OVR</span></div></div></div>
  <div class="card" style="font-size:14px;line-height:1.5">You're a 14-year-old freshman with big dreams. Win games, stack stats and earn skill points to train.<br><br>🏫 <b>High School</b> → 4 seasons, get recruited<br>🎓 <b>College</b> → chase titles, declare for the draft<br>🏟️ <b>Pro</b> → contracts, MVPs, the Rush Bowl</div>
@@ -501,7 +570,7 @@ function showSettings(back){
  <div class="card"><h3>Camera</h3><div class="opts">${opt('cam','close','Close')}${opt('cam','far','Far')}</div></div>
  <div class="card"><h3>Sound</h3><div class="opts">${opt('sound',true,'On')}${opt('sound',false,'Off')}</div></div>
  <div class="card"><h3>Controls</h3><div class="mt" style="line-height:1.6">📱 Left side: drag to move · Right buttons: Juke / Truck / Call for Ball · Tap a number to throw<br>⌨️ WASD/Arrows move · Space juke · F truck · E call for ball · 1-5 throw · Enter snap</div></div>
- ${settingsBack==='hub'?`<button class="btn red small" onclick="if(confirm('Delete this career forever?')){try{localStorage.removeItem(SAVE)}catch(e){};career=null;showTitle();}">Delete Career</button>`:''}
+ ${settingsBack==='hub'?`<button class="btn red small" onclick="askConfirm('Delete this career forever?','Delete',()=>{career=null;save();showTitle();})">Delete Career</button>`:''}
  <button class="btn" onclick="${settingsBack==='hub'?'showHub()':'showTitle()'}">Back</button>`;
  showScreen('settingsS');
 }
@@ -620,19 +689,18 @@ function showDraft(){
  c.stage='PRO';c.year=1;c.team=Object.assign({},team,{rating:team.rating});c.salary=sal;c.contractYears=4;newSeason();save();
  setFieldColors(team.color,team.color,team.short.toUpperCase(),team.short.toUpperCase());
 }
-function confirmRetire(){if(confirm('Retire from football? This ends your career.'))retire();}
+function confirmRetire(){askConfirm('Retire from football? This ends your career.','Retire',retire);}
 function retire(){
  const c=career,pro=c.careerStats.PRO,fpg=pro.gp?fantasy(pro)/pro.gp:0;
  const rings=c.titles.filter(t=>t.includes('Rush Bowl')).length,proAw=c.awards.filter(a=>a.includes('Pro ')).length;
  const hof=(proAw>=4||(rings>=1&&proAw>=2)||(c.year>=8&&fpg>=17));
  const tot=blankStats();['HS','COL','PRO'].forEach(k=>addStats(tot,c.careerStats[k]));
- try{localStorage.removeItem(SAVE);}catch(e){}
  showInfo(`<div class="mt" style="margin-top:6vh;letter-spacing:3px">CAREER COMPLETE</div><div class="big gold" style="margin:10px 0">${hof?'HALL OF FAME':'THANK YOU, #'+c.num}</div>
  <div class="card" style="text-align:center"><div class="nm">${c.name}</div><div class="mt">${c.pos} · ${c.year} pro seasons · Retired at ${c.age}</div><div class="mt">Earned $${c.money.toFixed(1)}M · ${rings} ring${rings===1?'':'s'}</div></div>
  <div class="card"><h3>Career Stats (all levels)</h3><div style="font-weight:700">${statLine(tot,c.pos)}</div></div>
  <div class="card"><h3>Trophy Case</h3>${[...c.titles.map(t=>`<span class="tag">🏆 ${t}</span>`),...c.awards.map(a=>`<span class="tag">🏅 ${a}</span>`)].join('')||'<div class="mt">A career to be proud of.</div>'}</div>
  <button class="btn green" onclick="career=null;showTitle()">New Career</button>`);
- career=null;
+ career=null;save();
 }
 
 /* ================= GAME STATE ================= */
@@ -1149,8 +1217,7 @@ function loop(now){
 /* ================= BOOT ================= */
 try{
  initThree();
- const s=loadSave();if(s){career=s;if(career.team)setFieldColors(career.team.color,career.team.color,career.team.short.toUpperCase(),'RUSH');}
- showTitle();
+ showLogin();
  requestAnimationFrame(loop);
 }catch(err){document.body.innerHTML='<div style="padding:30px;color:#fff;font-family:sans-serif">Touchdown Rush needs WebGL to run. Try a different browser.<br><br><small>'+err.message+'</small></div>';}
 </script>
