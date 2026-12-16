@@ -106,6 +106,17 @@ th{opacity:.6;font-size:11px;text-transform:uppercase;letter-spacing:1px}
 #acct a{color:#ffd166;font-weight:800;cursor:pointer;text-decoration:underline}
 #cfm .card{text-align:center;max-width:380px;background:rgba(12,20,38,.98)}
 #cfm{z-index:50;position:fixed}
+.lookWrap{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start}
+#pvBox{flex:none;width:200px;height:250px;border-radius:14px;background:radial-gradient(ellipse at 50% 85%,rgba(92,240,138,.25),rgba(0,0,0,.25) 70%);margin:0 auto}
+#pvBox canvas{width:200px;height:250px;display:block}
+.lookOpts{flex:1;min-width:230px}
+.lrow{margin:8px 0}
+.lrow b{display:block;font-size:11px;letter-spacing:1px;opacity:.7;text-transform:uppercase;margin-bottom:5px}
+.sw{display:inline-block;width:34px;height:34px;border-radius:9px;margin:0 6px 6px 0;border:3px solid rgba(255,255,255,.15);cursor:pointer;vertical-align:middle}
+.sw.sel{border-color:#ffd166;transform:scale(1.08)}
+.chip{display:inline-block;padding:7px 11px;border-radius:9px;margin:0 6px 6px 0;background:rgba(255,255,255,.08);border:2px solid transparent;font-weight:800;font-size:13px;cursor:pointer}
+.chip.sel{border-color:#ffd166;background:rgba(255,209,102,.15)}
+.fx{font-size:11px;opacity:.7;margin-top:2px}
 #ctl{position:absolute;left:12px;bottom:calc(12px + env(safe-area-inset-bottom));width:290px;background:rgba(8,14,28,.86);border:1px solid rgba(255,255,255,.16);border-radius:14px;padding:10px 12px;font-size:13px;pointer-events:none;display:none;box-shadow:0 6px 20px rgba(0,0,0,.4)}
 #ctl.on{display:block}
 #ctl .ct{font-size:10px;font-weight:900;letter-spacing:2px;color:#ffd166;margin-bottom:6px}
@@ -118,6 +129,7 @@ body.touch #ctl{left:64px;top:calc(10px + env(safe-area-inset-top));bottom:auto;
 body.touch #ctl kbd{min-width:62px;font-size:10px}
 body.touch #tip{display:none!important}
 body:not(.touch) #acts,body:not(.touch) #joyZone{display:none!important}
+body:not(.touch) #snapBtn{left:auto;right:20px;transform:none}
 .ab2.s{background:rgba(59,130,246,.9)}.ab2.s.on,.ab2.t.on{outline:4px solid #fff}
 .ab2.ca{background:rgba(255,209,102,.97);color:#2a1200;width:110px;height:110px;font-size:20px}
 #catchCue{position:absolute;top:38%;left:50%;transform:translate(-50%,-50%);font:italic 900 26px system-ui,sans-serif;color:#fff;text-shadow:0 3px 0 #000;display:none}
@@ -350,6 +362,8 @@ function initThree(){
  GEO.shadow=new THREE.PlaneGeometry(1.6,1.6);GEO.shadow.rotateX(-Math.PI/2);
  GEO.ring=new THREE.RingGeometry(0.8,1.05,32);GEO.ring.rotateX(-Math.PI/2);
  GEO.seg=new THREE.BoxGeometry(1,0.02,0.22);
+ GEO.cleat=new THREE.BoxGeometry(0.38,0.16,0.5);
+ GEO.visor=new THREE.BoxGeometry(0.5,0.16,0.04);
  const sc=document.createElement('canvas');sc.width=sc.height=64;const sg=sc.getContext('2d');const gr=sg.createRadialGradient(32,32,2,32,32,32);gr.addColorStop(0,'rgba(0,0,0,.55)');gr.addColorStop(1,'rgba(0,0,0,0)');sg.fillStyle=gr;sg.fillRect(0,0,64,64);
  GEO.shadowMat=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(sc),transparent:true,depthWrite:false});
  GEO.ringMat=new THREE.MeshBasicMaterial({color:0xffd23f,transparent:true,opacity:0.95,depthWrite:false});
@@ -414,9 +428,21 @@ function buildStadium(){
 }
 const numCache={};
 function numMat(n,fg){const k=n+'|'+fg;if(numCache[k])return numCache[k];const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d');g.fillStyle=fg;g.font='900 48px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(String(n),32,36);return numCache[k]=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true});}
-function makePlayerMesh(look,num,isUser){
+const LOOK_OPTS={
+ skin:['#ffdbac','#f1c27d','#e0ac69','#c68642','#8d5524','#5c3a21'],
+ build:[['lean','Lean','+Speed +Agility, -Strength'],['balanced','Balanced','No change'],['power','Power','+Strength +Ball Security, -Speed']],
+ height:[['short','Short','+Agility'],['average','Average','No change'],['tall','Tall','+Catching / +Throw Power']],
+ visor:[['none','None'],['#cbd5e1','Clear'],['#111827','Dark'],['#f59e0b','Gold'],['#22d3ee','Ice']],
+ mask:[['#9ca3af','Gray'],['#111827','Black'],['#f8fafc','White'],['team','Team']],
+ cleats:[['#f8fafc','White'],['#111827','Black'],['#a3e635','Neon'],['#f59e0b','Gold'],['#ef4444','Red']],
+ sleeve:[['none','None'],['#111827','Black'],['#f8fafc','White'],['team','Team']]
+};
+function defaultLook(){return {skin:LOOK_OPTS.skin[2],build:'balanced',height:'average',visor:'none',mask:'#9ca3af',cleats:'#111827',sleeve:'none'};}
+function makePlayerMesh(look,num,isUser,cust){
  const g=new THREE.Group(),body=new THREE.Group();g.add(body);
- const jM=mat(look.color),pM=mat(look.pants),hM=mat(look.helm),sM=mat(pick(SKIN));
+ cust=cust||{skin:pick(SKIN),cleats:Math.random()<.5?'#111827':'#f8fafc',mask:'#9ca3af',visor:'none',sleeve:'none',build:'balanced',height:'average'};
+ const tc=c=>c==='team'?look.color:c;
+ const jM=mat(look.color),pM=mat(look.pants),hM=mat(look.helm),sM=mat(cust.sleeve&&cust.sleeve!=='none'?tc(cust.sleeve):cust.skin);
  const legL=new THREE.Mesh(GEO.leg,pM);legL.position.set(-0.21,0.97,0);
  const legR=new THREE.Mesh(GEO.leg,pM);legR.position.set(0.21,0.97,0);
  const torso=new THREE.Mesh(GEO.torso,jM);torso.position.y=1.4;
@@ -424,12 +450,15 @@ function makePlayerMesh(look,num,isUser){
  const armL=new THREE.Mesh(GEO.arm,sM);armL.position.set(-0.66,1.92,0);
  const armR=new THREE.Mesh(GEO.arm,sM);armR.position.set(0.66,1.92,0);
  const head=new THREE.Mesh(GEO.head,hM);head.position.y=2.34;
- const mask=new THREE.Mesh(GEO.mask,mat('#9ca3af'));mask.position.set(0,2.24,0.34);
+ const mask=new THREE.Mesh(GEO.mask,mat(tc(cust.mask||'#9ca3af')));mask.position.set(0,2.24,0.34);
  body.add(legL,legR,torso,pads,armL,armR,head,mask);
+ const cM=mat(cust.cleats||'#111827');for(const lg of [legL,legR]){const c=new THREE.Mesh(GEO.cleat,cM);c.position.set(0,-0.9,0.07);lg.add(c);}
+ if(cust.visor&&cust.visor!=='none'){const v=new THREE.Mesh(GEO.visor,new THREE.MeshLambertMaterial({color:cust.visor,transparent:true,opacity:0.85}));v.position.set(0,2.4,0.33);body.add(v);}
+ const bw=cust.build==='lean'?0.9:cust.build==='power'?1.14:1;torso.scale.x=pads.scale.x=bw;legL.scale.x=legR.scale.x=bw;armL.position.x=-0.66*bw;armR.position.x=0.66*bw;
  if(num!==undefined){const nm=numMat(num,look.num);const back=new THREE.Mesh(GEO.num,nm);back.position.set(0,1.45,-0.285);back.rotation.y=Math.PI;const fr=new THREE.Mesh(GEO.num,nm);fr.position.set(0,1.45,0.285);body.add(back,fr);}
  const sh=new THREE.Mesh(GEO.shadow,GEO.shadowMat);sh.position.y=0.02;g.add(sh);
  if(isUser){const r=new THREE.Mesh(GEO.ring,GEO.ringMat);r.position.y=0.04;g.add(r);}
- g.scale.setScalar(0.9);
+ const hs=cust.height==='short'?0.94:cust.height==='tall'?1.07:1;g.scale.set(0.9,0.9*hs,0.9);
  g.userData={body,legL,legR,armL,armR};
  return g;
 }
@@ -455,8 +484,11 @@ function statLine(s,pos){
 function newCareer(name,pos,num,hsIdx){
  const attrs={};for(const k in ATTR_NAMES)attrs[k]=Math.round(rand(40,47));
  POS_ATTRS[pos].slice(0,3).forEach(k=>attrs[k]=Math.round(rand(52,58)));
- const hs=HS_TEAMS[hsIdx];
- career={v:1,name,pos,num,age:14,stage:'HS',year:1,team:Object.assign({},hs,{rating:50}),attrs,sp:3,
+ const hs=HS_TEAMS[hsIdx],lk=Object.assign(defaultLook(),cr.look||{});
+ const b=(k,n)=>attrs[k]=clamp(attrs[k]+n,30,70);
+ if(lk.build==='lean'){b('spd',3);b('agi',2);b('str',-3);}else if(lk.build==='power'){b('str',4);b('car',2);b('spd',-3);}
+ if(lk.height==='short')b('agi',2);else if(lk.height==='tall'){b('cat',2);b('thp',2);}
+ career={v:1,look:lk,name,pos,num,age:14,stage:'HS',year:1,team:Object.assign({},hs,{rating:50}),attrs,sp:3,
   season:blankStats(),careerStats:{HS:blankStats(),COL:blankStats(),PRO:blankStats()},
   history:[],awards:[],titles:[],schedule:[],week:0,inPost:false,postRound:0,postList:[],postOpps:[],record:{w:0,l:0},
   money:0,salary:0,contractYears:0,draft:null,lastGame:null,seasonChamp:null,attrStart:null};
@@ -524,16 +556,55 @@ function signedIn(c,msg,pushIt){
 }
 function continueCareer(){if(career)showHub();}
 let cr={pos:'QB',hs:0};
+let pvCanvas=null,pv=null;
+function crSet(k,v){if($('cName')){cr.name=$('cName').value;cr.num=$('cNum').value;}if(k.startsWith('look.')){cr.look[k.slice(5)]=v;}else cr[k]=v;const sc=$('create').scrollTop;showCreate();$('create').scrollTop=sc;}
+function lookCard(edit){
+ const L=cr.look,O=LOOK_OPTS;
+ const chips=(k,arr)=>arr.map(([v,l])=>`<span class="chip ${L[k]===v?'sel':''}" onclick="crSet('look.${k}','${v}')">${l}</span>`).join('');
+ const sws=(k,arr)=>arr.map(([v,l])=>`<span class="sw ${L[k]===v?'sel':''}" title="${l}" style="background:${v==='team'?pvTeam().color:v==='none'?'repeating-linear-gradient(45deg,#334155 0 5px,#1e293b 5px 10px)':v}" onclick="crSet('look.${k}','${v}')"></span>`).join('');
+ const fxOf=k=>(O[k].find(x=>x[0]===L[k])||[])[2];
+ return `<div class="card"><h3>Your Look</h3><div class="lookWrap"><div id="pvBox"></div><div class="lookOpts">
+ <div class="lrow"><b>Skin tone</b>${O.skin.map(c=>`<span class="sw ${L.skin===c?'sel':''}" style="background:${c}" onclick="crSet('look.skin','${c}')"></span>`).join('')}</div>
+ ${edit?'':`<div class="lrow"><b>Build</b>${chips('build',O.build)}<div class="fx">${fxOf('build')}</div></div>
+ <div class="lrow"><b>Height</b>${chips('height',O.height)}<div class="fx">${fxOf('height')}</div></div>`}
+ <div class="lrow"><b>Visor</b>${sws('visor',O.visor)}</div>
+ <div class="lrow"><b>Face mask</b>${sws('mask',O.mask)}</div>
+ <div class="lrow"><b>Cleats</b>${sws('cleats',O.cleats)}</div>
+ <div class="lrow"><b>Arm sleeves</b>${sws('sleeve',O.sleeve)}</div>
+ </div></div></div>`;
+}
+function pvTeam(){return cr.edit&&career?career.team:HS_TEAMS[cr.hs];}
+function mountPreview(){
+ const box=$('pvBox');if(!box)return;
+ try{
+  if(!pvCanvas){pvCanvas=document.createElement('canvas');const r=new THREE.WebGLRenderer({canvas:pvCanvas,antialias:true,alpha:true});r.setPixelRatio(Math.min(devicePixelRatio||1,2));r.setSize(200,250,false);
+   const sc=new THREE.Scene();sc.add(new THREE.HemisphereLight(0xffffff,0x335533,1.0));const dl=new THREE.DirectionalLight(0xffffff,0.6);dl.position.set(3,5,4);sc.add(dl);
+   const cam=new THREE.PerspectiveCamera(32,200/250,0.1,50);cam.position.set(0,1.5,6.8);cam.lookAt(0,1.1,0);pv={r,sc,cam,mesh:null};}
+  box.appendChild(pvCanvas);
+  const t=pvTeam(),dark=t.alt==='#111827'||t.alt==='#1c1917';
+  const look={color:t.color,helm:t.alt,pants:dark?'#e5e7eb':t.alt,num:dark?'#fff':t.alt};
+  const old=pv.mesh?pv.mesh.rotation.y:0.5;if(pv.mesh)pv.sc.remove(pv.mesh);
+  let n=parseInt(cr.edit&&career?career.num:cr.num,10);if(isNaN(n))n=({QB:7,RB:22,WR:1})[cr.pos];
+  pv.mesh=makePlayerMesh(look,n,false,cr.look);pv.mesh.rotation.y=old;pv.sc.add(pv.mesh);
+ }catch(e){box.style.display='none';}
+}
+function spinPreview(dt){if(pv&&pv.mesh&&$('pvBox')&&pvCanvas.parentNode){pv.mesh.rotation.y+=dt*0.9;pv.r.render(pv.sc,pv.cam);}}
+function showLookEditor(){cr.edit=true;cr.look=Object.assign(defaultLook(),career.look||{});
+ $('create').innerHTML=`<h2>EDIT YOUR LOOK</h2>${lookCard(true)}<button class="btn green" onclick="career.look=Object.assign({},cr.look);save();cr.edit=false;cr.look=defaultLook();showHub()">Save Look</button><button class="btn alt" onclick="cr.edit=false;cr.look=defaultLook();showHub()">Cancel</button>`;
+ showScreen('create');mountPreview();}
 function showCreate(){
+ if(cr.edit)return showLookEditor();
+ cr.look=cr.look||defaultLook();
  const h=$('create');
  h.innerHTML=`<h2>CREATE YOUR PLAYER</h2>
  <div class="card"><h3>Name</h3><input id="cName" maxlength="16" placeholder="Your player's name" value="${cr.name||''}"></div>
- <div class="card"><h3>Position</h3><div class="opts">${['QB','RB','WR'].map(p=>`<div class="opt ${cr.pos===p?'sel':''}" onclick="cr.name=$('cName').value;cr.num=$('cNum').value;cr.pos='${p}';showCreate()"><b>${p}</b><small>${POS_INFO[p][0]}<br>${POS_INFO[p][1]}</small></div>`).join('')}</div></div>
- <div class="card"><h3>Jersey Number</h3><input id="cNum" type="number" min="0" max="99" value="${cr.num||({QB:7,RB:22,WR:1})[cr.pos]}"></div>
- <div class="card"><h3>Your High School</h3><div class="opts">${HS_TEAMS.slice(0,3).map((t,i)=>`<div class="opt ${cr.hs===i?'sel':''}" onclick="cr.name=$('cName').value;cr.num=$('cNum').value;cr.hs=${i};showCreate()"><b><span class="dot" style="background:${t.color}"></span>${t.short}</b><small>${t.name}</small></div>`).join('')}</div></div>
+ <div class="card"><h3>Position</h3><div class="opts">${['QB','RB','WR'].map(p=>`<div class="opt ${cr.pos===p?'sel':''}" onclick="crSet('pos','${p}')"><b>${p}</b><small>${POS_INFO[p][0]}<br>${POS_INFO[p][1]}</small></div>`).join('')}</div></div>
+ <div class="card"><h3>Jersey Number</h3><input id="cNum" type="number" min="0" max="99" value="${cr.num||({QB:7,RB:22,WR:1})[cr.pos]}" onchange="cr.num=this.value;mountPreview()"></div>
+ <div class="card"><h3>Your High School</h3><div class="opts">${HS_TEAMS.slice(0,3).map((t,i)=>`<div class="opt ${cr.hs===i?'sel':''}" onclick="crSet('hs',${i})"><b><span class="dot" style="background:${t.color}"></span>${t.short}</b><small>${t.name}</small></div>`).join('')}</div></div>
+ ${lookCard(false)}
  <button class="btn green" onclick="startCareer()">Start Career</button>
  <button class="btn alt" onclick="showTitle()">Back</button>`;
- showScreen('create');
+ showScreen('create');mountPreview();
 }
 function startCareer(){
  const name=($('cName').value||'').replace(/[<>&"']/g,'').trim().slice(0,16)||'Rookie';
@@ -556,7 +627,8 @@ function showHub(){
  ${lg?`<div class="mt" style="margin-top:8px">Last game: <b class="${lg.win?'win':'loss'}">${lg.win?'W':'L'} ${lg.you}-${lg.them}</b> vs ${lg.opp}</div>`:''}</div>
  <button class="btn green" onclick="startGame()">🏈 Play Game</button>
  <div class="row"><button class="btn alt small" style="min-width:122px" onclick="simGame()">⏩ Sim Game</button><button class="btn alt small" style="min-width:122px" onclick="showTrain()">💪 Training${c.sp?`<span class="spb">${c.sp}</span>`:''}</button></div>
- <div class="row"><button class="btn alt small" style="min-width:122px" onclick="showStats()">📊 Career</button><button class="btn alt small" style="min-width:122px" onclick="showSettings('hub')">⚙️ Settings</button></div>
+ <div class="row"><button class="btn alt small" style="min-width:122px" onclick="showStats()">📊 Career</button><button class="btn alt small" style="min-width:122px" onclick="showLookEditor()">👕 My Look</button></div>
+ <div class="row"><button class="btn alt small" style="min-width:122px" onclick="showSettings('hub')">⚙️ Settings</button></div>
  ${c.stage==='PRO'?`<div class="card" style="text-align:center"><div class="mt">Contract: <b class="gold">$${c.salary.toFixed(1)}M</b>/yr · Career earnings <b class="gold">$${c.money.toFixed(1)}M</b> · Rings: <b class="gold">${c.titles.filter(t=>t.includes('Rush Bowl')).length}</b></div></div>`:''}
  <div class="row"><button class="btn alt small" style="min-width:122px" onclick="showTitle()">Main Menu</button><button class="btn alt small" style="min-width:122px" onclick="goHub()">🎮 My Games</button></div>
  ${c.stage==='PRO'?`<button class="btn red small" onclick="confirmRetire()">Retire</button>`:''}`;
@@ -898,7 +970,7 @@ function clearPlay(){
  P=null;renderActions('');
 }
 function mkEnt(side,role,x,y,look,num,isUser){
- const mesh=makePlayerMesh(look,num,isUser);scene.add(mesh);
+ const mesh=makePlayerMesh(look,num,isUser,isUser?(career.look||defaultLook()):null);scene.add(mesh);
  return {side,role,x,y,sx:x,sy:y,vx:0,vy:0,face:side==='O'?Math.PI:0,spd:7,mesh,blockT:0,blocker:null,eng:null,stun:0,tackleCD:0,anim:Math.random()*6,isUser,down:0,jukeT:0,jukeCD:0,stam:100,sprinting:false,trucking:false,route:null,ri:0,path:null,pi:0,delay:0};
 }
 function ribbon(group,pts,color,op){
@@ -1365,7 +1437,7 @@ function loop(now){
   if(P){updateCamera(dt);updateMeshes(dt);updateBadges();updateCatchCue();const sb=$('stamBar');if(sb&&P.user)sb.style.width=P.user.stam.toFixed(0)+'%';}
   renderActions(actionKey());
  } else if(inGame){updateCamera(dt);ballMesh.visible=false;renderActions('');}
- else{idleCamera(now);ballMesh.visible=false;}
+ else{idleCamera(now);ballMesh.visible=false;spinPreview(dt);}
  renderer.render(scene,camera);
 }
 
