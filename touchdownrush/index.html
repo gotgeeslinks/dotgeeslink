@@ -504,6 +504,9 @@ function oppPool(st){return st==='HS'?HS_TEAMS:st==='COL'?COLLEGES:PROS;}
 function oppRating(st,t){if(st==='HS')return Math.round(rand(40,60)+career.year*1.5);if(st==='COL')return Math.round(TIER_R[t.tier]+rand(-3,3));return Math.round(t.rating+rand(-2,2));}
 function newSeason(){
  const st=career.stage;
+ if(career.roleStage!==st){career.role=0;career.trust=0;career.roleStage=st;}
+ career.seniorBump=false;
+ if(st==='HS'&&career.year>=4&&career.role<2){career.role=2;career.trust=Math.max(career.trust||0,25);career.seniorBump=true;}
  career.season=blankStats();career.record={w:0,l:0};career.week=0;career.inPost=false;career.postRound=0;career.postList=[];career.postOpps=[];career.seasonChamp=null;
  career.attrStart=Object.assign({},career.attrs);
  if(st==='HS')career.team.rating=Math.round(48+career.year*2+rand(-2,2));
@@ -566,7 +569,7 @@ function signedIn(c,msg,pushIt){
  lsSet(userKey(),{career:{v:2,slots},settings});if(pushIt)pushNow();
  toast(msg);showTitle();
 }
-function continueCareer(k){if(slots[k]&&slots[k].retired)return showLegacy(k);career=slots[k];activePos=k;if(!career)return;setFieldColors(career.team.color,career.team.color,career.team.short.toUpperCase(),'RUSH');showHub();}
+function continueCareer(k){if(slots[k]&&slots[k].retired)return showLegacy(k);career=slots[k];ensureRole(career);activePos=k;if(!career)return;setFieldColors(career.team.color,career.team.color,career.team.short.toUpperCase(),'RUSH');showHub();}
 let cr={pos:'QB',hs:0};
 let pvCanvas=null,pv=null;
 function crSet(k,v){if($('cName')){cr.name=$('cName').value;cr.num=$('cNum').value;}if(k.startsWith('look.')){cr.look[k.slice(5)]=v;}else cr[k]=v;const sc=$('create').scrollTop;showCreate();$('create').scrollTop=sc;}
@@ -635,8 +638,9 @@ function showHub(){
  $('hub').innerHTML=`
  <div class="card"><div class="pl"><div class="jn" style="background:${c.team.color};color:${c.team.alt}">#${c.num}</div><div><div class="nm">${c.name}</div><div class="mt">${c.pos} · ${yearLabel()} · Age ${c.age}</div><div class="mt"><span class="dot" style="background:${c.team.color}"></span>${c.team.name}${c.stage==='COL'?` <span class="stars">${'★'.repeat(c.team.tier)}</span>`:''}</div></div><div class="ovr"><b>${ovr()}</b><span>OVR</span></div></div></div>
  <div class="card"><h3>${c.inPost?'🏆 Postseason':STAGES[c.stage].label+' Season'} · Record ${c.record.w}-${c.record.l}</h3>
- <div class="next">${nextLabel()}: vs ${o.name}</div>${o.rival?`<div class="rv" style="margin:2px 0 4px">🔥 RIVALRY GAME vs ${RIVAL}</div>`:''}<div class="mt">Opponent rating ${o.rating} · Your team ${c.team.rating}</div>
+ <div class="next">${nextLabel()}: vs ${o.name}${c.stage==='HS'&&c.role<=1?' (JV)':''}</div>${o.rival?`<div class="rv" style="margin:2px 0 4px">🔥 RIVALRY GAME vs ${RIVAL}</div>`:''}<div class="mt">Opponent rating ${o.rating-(c.stage==='HS'&&c.role<=1?6:0)} · Your team ${c.team.rating-(c.stage==='HS'&&c.role<=1?6:0)}</div>
  ${lg?`<div class="mt" style="margin-top:8px">Last game: <b class="${lg.win?'win':'loss'}">${lg.win?'W':'L'} ${lg.you}-${lg.them}</b> vs ${lg.opp}</div>`:''}</div>
+ <div class="card"><h3>Depth Chart</h3><div class="next">${roleName()}</div>${isTop()?'<div class="mt">You\'re the starter. You play the whole game.</div>':`<div class="bar" style="margin:8px 0 6px"><i style="width:${c.trust||0}%"></i></div><div class="mt">Coach trust <b>${c.trust||0}/100</b> · Next: <b>${ROLES[c.stage][c.role+1]}</b></div><div class="mt" style="margin-top:4px">${isFull()?'You start JV games. Play well to get called up to varsity.':'Coach puts you in for a few key plays each game. Make them count to move up.'}</div>`}</div>
  <button class="btn green" onclick="startGame()">🏈 Play Game</button>
  <div class="row"><button class="btn alt small" style="min-width:122px" onclick="simGame()">⏩ Sim Game</button><button class="btn alt small" style="min-width:122px" onclick="showTrain()">💪 Training${c.sp?`<span class="spb">${c.sp}</span>`:''}</button></div>
  <div class="row"><button class="btn alt small" style="min-width:122px" onclick="showStats()">📊 Career</button><button class="btn alt small" style="min-width:122px" onclick="showLookEditor()">👕 My Look</button></div>
@@ -703,13 +707,15 @@ function setRival(c){
 }
 const STORY=[
  {id:'hs1',when:c=>c.stage==='HS'&&c.year===1&&c.week===0,speaker:'Coach Hargrove',title:'Day One',
-  text:c=>`The whistle cuts through the August heat. Coach Hargrove looks you up and down. "${escH(c.name)}, right? Freshmen don't play on Fridays in my program. You want snaps, you take them from somebody."<br><br>Your mom is in the bleachers anyway, holding a sign with #${c.num} on it.`,
+  text:c=>`The whistle cuts through the August heat. Coach Hargrove looks you up and down. "${escH(c.name)}, right? Freshmen don't play on Fridays in my program. You want snaps, you take them from somebody."<br><br>You start on JV, at the end of the bench. Your mom is in the bleachers anyway, holding a sign with #${c.num} on it.<br><br><b>Make the most of every moment the coach gives you.</b>`,
   choices:[{label:'Stay late every night',res:'You run extra reps until the stadium lights shut off.',fx:c=>{bumpTop(c,2,1);return '+1 to your top two skills';}},
            {label:'Study film with the seniors',res:'The seniors teach you how to read a defense before the snap.',fx:c=>{bump(c,'awr',2);return '+2 Awareness';}}]},
  {id:'hs1rival',when:c=>c.stage==='HS'&&c.year===1&&c.week===2,speaker:'Marcus, your teammate',title:'The Kid Across Town',
   text:c=>{const t=setRival(c);return `Marcus slides his phone across the bench. A highlight video, already at 40,000 views.<br><br>"That's <span class="rv">${RIVAL}</span>. Freshman at ${t}. Everyone says he's the best ${c.pos} in the state. Everyone says you're second."<br><br>You've never even met him. You already can't stand him. <b>You'll face him later this season.</b>`;}},
  {id:'hs2',when:c=>c.stage==='HS'&&c.year===2&&c.week===0,speaker:'Coach Hargrove',title:'Varsity',
-  text:c=>`Hargrove tapes the new depth chart to the locker room door. Your name is at the top. Starter.<br><br>He doesn't smile. "Don't make me regret it."<br><br>Somewhere across town, ${RIVAL} is a starter too.`},
+  text:c=>c.role>=2?`Hargrove tapes the new depth chart to the locker room door. Your name is on the varsity list.<br><br>He doesn't smile. "Don't make me regret it."<br><br>Somewhere across town, ${RIVAL} is already starting.`:`The varsity depth chart goes up. Your name isn't on it. Still JV.<br><br>Hargrove catches you staring at it. "Keep stacking good moments. I'm watching."<br><br>Somewhere across town, ${RIVAL} is already on varsity.`},
+ {id:'hs4var',when:c=>c.stage==='HS'&&c.year===4&&c.week===0&&c.seniorBump,speaker:'Coach Hargrove',title:'Senior Rule',
+  text:c=>`Hargrove has one rule he never breaks: every senior dresses for varsity.<br><br>"You're on the varsity roster this year," he says. "Starting is still up to you."<br><br><b>Win his trust in your moments to take the starting job.</b>`},
  {id:'hs3',when:c=>c.stage==='HS'&&c.year===3&&c.week===0,speaker:'Mom',title:'Letters',
   text:c=>`Your mom spreads envelopes across the kitchen table. Camp invites, questionnaires, a handwritten note from a college coach.<br><br>"A scout from Crimson Tech is coming to your <b>Week 4</b> game," she says. "No pressure."<br><br>There is a lot of pressure. <b>Win that game to impress the scout.</b>`},
  {id:'hs4',when:c=>c.stage==='HS'&&c.year===4&&c.week===0,speaker:'Coach Hargrove',title:'Captain',
@@ -717,7 +723,7 @@ const STORY=[
   choices:[{label:'Lead by example',res:'First one in, last one out. The team follows.',fx:c=>{c.sp+=2;return '+2 skill points';}},
            {label:'Fire them up',res:'Your pregame speech goes viral in the school group chat.',fx:c=>{c.team.rating+=3;return 'Team rating +3 this season';}}]},
  {id:'col1',when:c=>c.stage==='COL'&&c.year===1&&c.week===0,speaker:'Coach Ramirez',title:'Small Fish, Big Pond',
-  text:c=>`${c.team.name} has 110 players and every one of them was the best player in their town.<br><br>Position coach Ramirez doesn't learn your name for a week. "You're talented. So is everybody here. What are you going to do about it?"`,
+  text:c=>`${c.team.name} has 110 players and every one of them was the best player in their town. You're 3rd string.<br><br>Position coach Ramirez doesn't learn your name for a week. "You're talented. So is everybody here. What are you going to do about it?"`,
   choices:[{label:'Live in the weight room',res:'You put on 12 pounds of muscle by October.',fx:c=>{bump(c,'str',2);bump(c,'car',1);return '+2 Strength, +1 Ball Security';}},
            {label:'Live in the film room',res:'Ramirez catches you watching tape at midnight. He finally learns your name.',fx:c=>{bump(c,'awr',3);return '+3 Awareness';}}]},
  {id:'col1rival',when:c=>c.stage==='COL'&&c.year===1&&c.week===2,speaker:'Group chat',title:'Old Rival, New Stage',
@@ -748,7 +754,8 @@ function showStory(b){
  <div class="card story"><div class="spk">${b.speaker}</div><p>${txt}</p></div>`;
  if(!b.choices){showInfo(body+`<button class="btn green" onclick="showHub()">Continue</button>`);return;}
  window._storyB=b;
- showInfo(body+b.choices.map((ch,i)=>`<button class="btn ${i?'alt':''}" onclick="storyPick(${i})">${ch.label}</button>`).join(''));
+ const hint=ch=>(ch.fx.toString().match(/return '([^']*)'/)||[])[1]||'';
+ showInfo(body+b.choices.map((ch,i)=>`<button class="btn ${i?'alt':''}" style="margin-bottom:2px" onclick="storyPick(${i})">${ch.label}</button><div class="fx" style="text-align:center;margin:0 0 12px;font-size:13px;opacity:.9;color:#ffd166">${hint(ch)}</div>`).join(''));
 }
 function storyPick(i){const b=window._storyB;if(!b)return;window._storyB=null;const ch=b.choices[i],fx=ch.fx(career);save();
  showInfo(`<h2>${b.title}</h2><div class="card story" style="text-align:center"><p>${ch.res}</p><div class="tag" style="margin-top:10px">${fx}</div></div><button class="btn green" onclick="showHub()">Continue</button>`);}
@@ -764,6 +771,60 @@ function headline(S,win,opp,you,them){
  return win?`${me} beat the ${os}, ${you}-${them}`:`${os} hand the ${me} a ${you}-${them} loss`;
 }
 
+/* ================= DEPTH CHART / COACH TRUST ================= */
+const ROLES={HS:['JV Bench','JV Starter','Varsity Backup','Varsity Starter'],COL:['3rd String','Backup','Starter'],PRO:['Bench','Backup','Starter']};
+const TRUST_MULT={HS:1.5,COL:1.0,PRO:0.85};
+function roleName(c){c=c||career;return ROLES[c.stage][c.role||0];}
+function isTop(c){c=c||career;return (c.role||0)>=ROLES[c.stage].length-1;}
+function isFull(c){return roleName(c).includes('Starter');}
+function ensureRole(c){if(c&&c.role===undefined){c.role=ROLES[c.stage].length-1;c.trust=100;c.roleStage=c.stage;}}
+const PROMO={
+ 'JV Starter':'Coach: "You\'re starting on JV this week. Show me it wasn\'t luck."',
+ 'Varsity Backup':'Hargrove: "Pack your stuff. You\'re moving up to varsity."',
+ 'Varsity Starter':'Hargrove: "Friday nights, it\'s your job now. Earned, not given."',
+ 'Backup':'Coach: "You\'re my backup now. Be ready when I call your name."',
+ 'Starter':'Coach: "The job is yours. Go keep it."'
+};
+function makeMoments(n){
+ const T=[
+  ()=>{const tg=Math.round(rand(1,3));return {title:'3rd & short',los:Math.round(rand(30,65)),down:3,toGo:tg,goal:'first',desc:pick([`The starter limps off. Coach points at you: "Get me ${tg}."`,`Short yardage. Coach wants fresh legs. That's you.`])};},
+  ()=>{const tg=Math.round(rand(7,11));return {title:'3rd & long',los:Math.round(rand(25,55)),down:3,toGo:tg,goal:'first',desc:pick(['The offense is stalling. Coach wants to see what you\'ve got.','"You! Get in there and move the chains."'])};},
+  ()=>{const l=Math.round(rand(82,93));return {title:'Red zone',los:l,down:Math.random()<.5?1:2,toGo:100-l,goal:'td',desc:pick([`Ball on the ${100-l}. Coach subs you in: "Punch it in."`,`Goal to go. The starters are gassed. It's on you.`])};},
+  ()=>({title:'Big play chance',los:Math.round(rand(25,45)),down:1,toGo:10,goal:'gain',yds:15,desc:pick(['1st & 10. Coach is giving you a shot at a big play.','"Let\'s see if the kid can make something happen."'])})
+ ];
+ const out=[];for(let i=0;i<n;i++)out.push(i===n-1?(Math.random()<.5?T[2]():T[0]()):pick(T)());
+ return out;
+}
+function simSeg(k){for(let i=0;i<k;i++){const pTD=clamp(0.3+(G.teamRating-G.oppRating)*0.012,0.1,0.65),r=Math.random();if(r<pTD)G.you+=7;else if(r<pTD+0.17)G.you+=3;G.them+=simOppDrive(0).pts;}}
+function nextMoment(){
+ clearPlay();$('pc').style.display='none';
+ if(G.mi>=G.moments.length){simSeg(1);if(G.you===G.them){if(Math.random()<clamp(0.5+(G.teamRating-G.oppRating)*0.02,0.2,0.8))G.you+=3;else G.them+=3;}return endGame();}
+ simSeg(1);
+ const m=G.moments[G.mi];G.driveNo=G.mi+1;G.los=m.los;G.down=m.down;G.toGo=m.toGo;G.m=m;
+ updateScoreboard();
+ $('drv').innerHTML=`<div class="card"><h3>${quarter()} · Your moment ${G.mi+1} of ${G.moments.length}</h3><div class="big gold" style="font-size:28px;margin:6px 0">${m.title.toUpperCase()}</div><div class="dl">${m.desc}</div>
+ <div class="mt" style="margin:8px 0">Goal: <b>${m.goal==='td'?'Score a touchdown':m.goal==='gain'?`Gain ${m.yds}+ yards`:'Get the first down'}</b></div>
+ <div style="font-size:24px;font-weight:900;margin:8px 0">${abbr(career.team)} ${G.you} – ${G.them} ${G.opp.abbr}</div>
+ <button class="btn green" onclick="$('drv').classList.remove('show');showPlayCall()">Go In</button></div>`;
+ $('drv').classList.add('show');
+}
+function momentResult(r){
+ clearPlay();
+ const m=G.m,k=r.kind,mult=TRUST_MULT[career.stage],run=['tackle','oob'].includes(k);
+ let ok=k==='td'||(m.goal==='first'&&run&&r.gain>=m.toGo)||(m.goal==='gain'&&run&&r.gain>=m.yds);
+ let d=ok?22+(k==='td'?10:0)+(r.gain>=20?6:0):(k==='int'||k==='fumble')?-12:(r.gain>0&&m.goal!=='td'?2:-4);
+ d=Math.round(d>0?d*mult:d);G.trust+=d;
+ if(k==='td')G.you+=7;else if(k==='safety')G.them+=2;else if(ok&&Math.random()<0.55)G.you+=pick([3,7,7]);
+ const t=ok?(k==='td'?'TOUCHDOWN!':'CLUTCH!'):(k==='int'||k==='fumble')?'TURNOVER':'NOT QUITE';
+ const neg=d<0?'border-color:#ff6b6b;color:#ff6b6b;background:rgba(255,107,107,.12)':'';
+ $('drv').innerHTML=`<div class="card"><h3>Moment ${G.mi+1} of ${G.moments.length}</h3><div class="big ${ok?'win':'loss'}" style="font-size:30px;margin:6px 0">${t}</div>
+ <div class="dl">${ok?pick(['Coach claps from the sideline.','The starters are watching you now.','Coach nods. That\'s what he needed to see.']):pick(['Coach looks away.','"Next time, kid."','Back to the bench.'])}</div>
+ <div class="tag" style="${neg}">Coach trust ${d>=0?'+':''}${d}</div>
+ <div style="font-size:24px;font-weight:900;margin:8px 0">${abbr(career.team)} ${G.you} – ${G.them} ${G.opp.abbr}</div>
+ <button class="btn green" onclick="$('drv').classList.remove('show');G.mi++;nextMoment()">${G.mi+1>=G.moments.length?'Finish Game':'Back to the Sideline'}</button></div>`;
+ $('drv').classList.add('show');updateScoreboard();
+}
+
 /* ================= SEASON FLOW ================= */
 function advance(win){
  let over=false;
@@ -772,7 +833,7 @@ function advance(win){
  return over;
 }
 function gameXP(S,win){return Math.max(25,20+S.pyd*0.6+S.ptd*35-S.int*25+S.ryd+S.rtd*40+S.rec*6+S.recyd+S.rectd*40-S.fum*25+(S.bt||0)*8+(win?60:15));}
-function finishGame(you,them,S,opp,simmed,note){
+function finishGame(you,them,S,opp,simmed,note,trustGain){
  const win=you>them;S.gp=1;
  addStats(career.season,S);addStats(career.careerStats[career.stage],S);
  if(win)career.record.w++;else career.record.l++;
@@ -783,6 +844,16 @@ function finishGame(you,them,S,opp,simmed,note){
  if(opp.rival&&win){sp+=2;extra+=`<div class="mt" style="margin-top:6px">🔥 Rivalry win bonus: +2</div>`;}
  if(career.stage==='HS'&&career.year===3&&!career.inPost&&career.week===3){career.scoutBonus=win?3:1;extra+=`<div class="mt" style="margin-top:6px">🔎 The Crimson Tech scout ${win?'left impressed. Your recruiting stock went up!':'took notes, but you needed the win.'}</div>`;}
  career.sp+=sp;
+ ensureRole(career);
+ let trustHtml='';
+ if(!isTop()){
+  const mult=TRUST_MULT[career.stage];
+  let tg=simmed?Math.round(rand(4,10)*mult):trustGain!=null?trustGain:Math.round(clamp(gameXP(S,win)/10,4,30)*mult);
+  career.trust=clamp((career.trust||0)+tg,0,100);
+  if(career.trust>=100){career.role++;career.trust=15;const nr=roleName();
+   trustHtml=`<div class="card" style="text-align:center;border-color:#5cf08a"><div class="big win" style="font-size:30px">📈 PROMOTED</div><div class="nm" style="margin-top:6px">${nr}</div><div class="mt" style="margin-top:6px">${PROMO[nr]||'You moved up the depth chart!'}</div></div>`;}
+  else trustHtml=`<div class="card"><h3>Coach Trust</h3><div class="bar" style="margin:6px 0"><i style="width:${career.trust}%"></i></div><div class="mt">${career.trust}/100 (${tg>=0?'+':''}${tg}) · Next: ${ROLES[career.stage][career.role+1]}</div></div>`;
+ }
  const hl=headline(S,win,opp,you,them);
  career.lastGame={opp:opp.name,you,them,win};
  const over=advance(win);
@@ -795,6 +866,7 @@ function finishGame(you,them,S,opp,simmed,note){
  <div class="card"><h3>📰 Headline</h3><div class="headline">${hl}</div></div>
  <div class="card"><h3>Your Game</h3><div style="font-size:16px;font-weight:700">${statLine(S,career.pos)}</div>${S.bt?`<div class="mt">Broken tackles: ${S.bt}</div>`:''}</div>
  <div class="card" style="text-align:center"><div class="mt">Skill points earned</div><div class="big gold">+${sp}</div>${extra}</div>
+ ${trustHtml}
  <button class="btn green" onclick="${over?'seasonEnd()':'showHub()'}">Continue</button>`);
 }
 function simStats(){
@@ -908,12 +980,15 @@ const keys={};const input={jx:0,jy:0};
 function blockFactor(){return clamp(1+(G.teamRating-G.oppRating)*0.025,0.55,1.8);}
 function startGame(){
  const opp=nextOpp();
- G={opp,oppRating:opp.rating,teamRating:Math.round(career.team.rating*0.85+ovr()*0.15),you:0,them:0,driveNo:0,drives:settings.drives,los:25,down:1,toGo:10,stats:blankStats(),ot:0,lastPlay:-1,post:career.inPost};
+ ensureRole(career);
+ const jv=career.stage==='HS'&&career.role<=1,full=isFull();
+ G={mode:full?'full':'moments',jv,opp,oppRating:opp.rating-(jv?6:0),teamRating:Math.round((career.team.rating-(jv?6:0))*0.85+ovr()*0.15),you:0,them:0,driveNo:0,drives:settings.drives,los:25,down:1,toGo:10,stats:blankStats(),ot:0,lastPlay:-1,post:career.inPost};
  setFieldColors(career.team.color,opp.color,career.team.short.toUpperCase(),opp.short.toUpperCase());
  inGame=true;paused=false;showScreen(null);$('hud').classList.add('show');
  $('abA').textContent=abbr(career.team);$('abA').style.background=career.team.color;$('abA').style.color=career.team.alt;
- $('abB').textContent=opp.abbr;$('abB').style.background=opp.color;$('abB').style.color=opp.alt;
+ $('abB').textContent=opp.abbr+(jv?' JV':'');$('abB').style.background=opp.color;$('abB').style.color=opp.alt;
  if(innerHeight>innerWidth)toast('Tip: turn your phone sideways for the best view 📱↔️',3500);
+ if(!full){G.moments=makeMoments(roleName().includes('Backup')?4:3);G.drives=G.moments.length;G.mi=0;G.trust=0;return nextMoment();}
  nextDrive();
 }
 function nextDrive(){
@@ -959,7 +1034,7 @@ function driveOver(reason,extra){
 }
 function endGame(note){
  inGame=false;clearPlay();$('hud').classList.remove('show');$('pc').style.display='none';
- finishGame(G.you,G.them,G.stats,G.opp,false,note||'');
+ finishGame(G.you,G.them,G.stats,G.opp,false,note||'',G.mode==='moments'?G.trust:null);
 }
 function openPause(){if(!inGame)return;paused=true;
  $('pause').innerHTML=`<div class="card"><h2>PAUSED</h2><div class="mt" style="margin-bottom:10px">${abbr(career.team)} ${G.you} – ${G.them} ${G.opp.abbr} · ${quarter()}</div>
@@ -971,6 +1046,7 @@ function openPause(){if(!inGame)return;paused=true;
 function closePause(){paused=false;$('pause').classList.remove('show');}
 function simRest(){
  closePause();$('drv').classList.remove('show');
+ if(G.mode==='moments'){clearPlay();G.mi=G.moments.length;return nextMoment();}
  const left=G.drives-G.driveNo+(P&&P.phase!=='none'?1:0);
  for(let i=0;i<left;i++){const r=Math.random(),pTD=clamp(0.3+(G.teamRating-G.oppRating)*0.012,0.1,0.65);if(r<pTD)G.you+=7;else if(r<pTD+0.17)G.you+=3;G.them+=simOppDrive(0).pts;}
  if(G.you===G.them){if(Math.random()<0.5)G.you+=3;else G.them+=3;}
@@ -1270,6 +1346,7 @@ function computeResult(kind,y,extra){
 }
 function applyResult(r){
  hideBanner();
+ if(G.mode==='moments')return momentResult(r);
  const k=r.kind;
  if(k==='td'){G.you+=7;return driveOver('td');}
  if(k==='safety'){G.them+=2;return driveOver('safety');}
