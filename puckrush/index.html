@@ -1302,14 +1302,15 @@ function nextMoment(){
 }
 function momentTrust(){
  const L=R.log,res=R.result,mult=TRUST_MULT[career.stage];let d;
- if(isDefType(R.type)){d=res.kind==='goal'&&res.side===1?(L.err?-12:-6):L.good?16:7;}
+ if(res.kind==='goal'&&res.side===1&&!isDefType(R.type)){d=L.err?-12:-6;}
+ else if(isDefType(R.type)||R.trans){d=res.kind==='goal'&&res.side===1?(L.err?-12:-6):L.good?16:userIsG()?7:3;}
  else{if(res.kind==='goal'&&res.side===0)d=L.good?18:9;else if(L.sot)d=5;else d=L.err?-10:-3;if(L.fo)d+=3;}
  return Math.round(d>0?d*mult:d);
 }
 function momentResult(){
  const d=momentTrust(),res=R.result,L=R.log;G.trust+=d;
  const ourGoal=res.kind==='goal'&&res.side===0,theirGoal=res.kind==='goal'&&res.side===1;
- const win=isDefType(R.type)?!theirGoal:ourGoal;
+ const win=isDefType(R.type)||R.trans?!theirGoal&&(ourGoal||res.kind!=='goal'):ourGoal;
  const t=ourGoal?(L.good?'CLUTCH!':'GOAL!'):theirGoal?'GOAL AGAINST':win?'JOB DONE':L.err?'YOUR MISTAKE':d>0?'CLOSE!':'NOTHING DOING';
  const neg=d<0?'border-color:#ff6b6b;color:#ff6b6b;background:rgba(255,107,107,.12)':'';
  G.min+=0.8;
@@ -1531,7 +1532,7 @@ function aiStep(dt){
  for(const s of [0,1]){
   const team=sideEnts(s).filter(e=>!e.isUser&&e!==B.owner);
   let chasers=[];
-  if(os!==null&&os!==s){const o=B.owner;chasers=team.filter(e=>e.role!=='G').sort((a,b)=>dist2(a,o.x,o.y)-dist2(b,o.x,o.y)).slice(0,2);}
+  if(os!==null&&os!==s){const o=B.owner;chasers=team.filter(e=>e.role!=='G').sort((a,b)=>dist2(a,o.x,o.y)-dist2(b,o.x,o.y)).slice(0,s===0&&!userIsG()?1:2);}
   else if(os===null){
    if(B.passTo&&B.passTo.side===s&&!B.passTo.isUser)chasers=[B.passTo];
    else if(!(B.passTo&&B.passTo.side===s&&B.passTo.isUser)){const c=team.filter(e=>e.role!=='G').sort((a,b)=>dist2(a,B.x,B.y)-dist2(b,B.x,B.y))[0];if(c&&!B.shot)chasers=[c];}
@@ -1554,6 +1555,7 @@ function aiStep(dt){
    const dd=dist2(d,o.x,o.y);if(dd>1.2)continue;
    d.tackleCd=rand(0.8,1.4);const hit=Math.random()<0.5;d.pose=hit?'check':'poke';d.poseT=0.35;
    let p=o.isUser?0.32-(attr('hnd')-50)*0.006+(skillOf(d.side)-60)*0.004:0.3+(skillOf(d.side)-skillOf(o.side))*0.012;
+   if(d.side===0&&!userIsG())p*=0.35;
    if(o.skillT>0)p=0.04;if(G.mode==='tutorial'&&o.isUser)p*=0.4;
    if(Math.random()<clamp(p,0.03,0.7)){
     if(o.isUser){G.stats.to++;R.log.err=true;flash(hit?'BIG HIT!':'POKED AWAY!');tutEv('lost');}
@@ -1696,7 +1698,7 @@ function keyAxes(){return {x:(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.A
 function steer(u,dt){
  const k=keyAxes(),s=Math.sin(u.hd),c=Math.cos(u.hd);
  if(k.x||k.y||!(input.jx||input.jy)){
-  if(!R.charge)u.hd=wrapA(u.hd+k.x*(k.y?2.3:3.0)*dt);
+  if(!R.charge)u.hd=wrapA(u.hd+k.x*(k.y?2.3:Math.hypot(u.vx,u.vy)<4?4.4:3.0)*dt);
   const s2=Math.sin(u.hd),c2=Math.cos(u.hd),f=k.y>0?1:0;
   return {x:s2*f,y:c2*f,m:Math.abs(f),back:k.y<0,stop:k.y<0};
  }
@@ -1810,8 +1812,10 @@ function stepPhase(dt){
  if(R.phase==='live'&&!R.tut){
   const B=R.ball,ps=B.owner?B.owner.side:null,att=!isDefType(R.type);
   if(ps===1-R.startSide){R.oppHold+=dt;}else if(ps===R.startSide)R.oppHold=0;
-  if(att){if(R.oppHold>3.2)return phaseEnd('lost',1);if(B.y<BL-1&&(ps===1||(!B.owner&&B.last&&B.last.side===1)))return phaseEnd('cleared',1);}
-  else{if(R.oppHold>2.6)return phaseEnd('won',0);if(B.y>-BL+1&&(ps===0||(!B.owner&&B.last&&B.last.side===0)))return phaseEnd('cleared',0);}
+  if(att&&!R.trans&&ps===1){R.trans=true;R.oppHold=0;R.ourHold=0;banner('TURNOVER!','Get back and defend!','#ff8a8a');setTimeout(()=>{if(R&&R.phase==='live')hideBanner();},1100);}
+  if(att&&!R.trans){if(R.oppHold>3.2)return phaseEnd('lost',1);}
+  else if(R.trans){if(ps===0){R.ourHold=(R.ourHold||0)+dt;if(R.ourHold>2.2)return phaseEnd('won',0);}else R.ourHold=0;if(R.t>(R.transT||(R.transT=R.t+16)))return phaseEnd('time',null);}
+  else{if(R.oppHold>(userIsG()?2.6:4))return phaseEnd('won',0);if(B.y>-BL+1&&(ps===0||(!B.owner&&B.last&&B.last.side===0)))return phaseEnd('cleared',0);}
   if(R.t>(R.type==='bk'||R.type==='gbk'?14:32))return phaseEnd('time',null);
  }
  if(R.phase==='live'&&R.tut&&R.tut.check)R.tut.check(dt);
