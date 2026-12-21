@@ -75,6 +75,7 @@
 
   <nav class="tabs">
     <button class="tab on" data-t="games">🎮 Games</button>
+    <button class="tab" data-t="sports">🏆 Sports</button>
     <button class="tab" data-t="sug">💡 Suggestions</button>
   </nav>
 
@@ -106,6 +107,26 @@
       </div>
     </a>
 
+    <a class="card" href="https://gotgeeslinks.github.io/cityrush/">
+      <div class="thumb" style="background:linear-gradient(135deg,#ffd23f,#ff3d7f 50%,#0f3b47);">🚓</div>
+      <div class="body">
+        <h2>City Rush</h2>
+        <p>Steal cars, pull heists, outrun the cops and buy your way to the top of the city.</p>
+        <span class="play">▶ Play</span>
+      </div>
+    </a>
+
+    <div class="card soon">
+      <div class="thumb" style="background:#1f2447;">❔</div>
+      <div class="body">
+        <h2>Coming Soon</h2>
+        <p>A new game is on the way.</p>
+        <span class="play">Soon</span>
+      </div>
+    </div>
+  </main>
+
+  <main class="grid panel" id="sports" hidden>
     <a class="card" href="https://gotgeeslinks.github.io/touchdownrush/">
       <div class="thumb" style="background:linear-gradient(135deg,#ffbf3f,#2e8c3d 50%,#0a1426);">🏈</div>
       <div class="body">
@@ -160,15 +181,6 @@
       </div>
     </a>
 
-    <a class="card" href="https://gotgeeslinks.github.io/cityrush/">
-      <div class="thumb" style="background:linear-gradient(135deg,#ffd23f,#ff3d7f 50%,#0f3b47);">🚓</div>
-      <div class="body">
-        <h2>City Rush</h2>
-        <p>Steal cars, pull heists, outrun the cops and buy your way to the top of the city.</p>
-        <span class="play">▶ Play</span>
-      </div>
-    </a>
-
     <a class="card" href="https://gotgeeslinks.github.io/dotgeeslink/goalrush/">
       <div class="thumb" style="background:linear-gradient(135deg,#a3e635,#16a34a 50%,#0b3d1c);">⚽</div>
       <div class="body">
@@ -177,15 +189,6 @@
         <span class="play">▶ Play</span>
       </div>
     </a>
-
-    <div class="card soon">
-      <div class="thumb" style="background:#1f2447;">❔</div>
-      <div class="body">
-        <h2>Coming Soon</h2>
-        <p>A new game is on the way.</p>
-        <span class="play">Soon</span>
-      </div>
-    </div>
   </main>
 
   <section class="panel" id="sug" hidden>
@@ -222,9 +225,9 @@
 <script>
 const SB={url:'https://falyudhwaqusuqhevdtn.supabase.co',key:'sb_publishable_Ozsdj3m9Rs3Nm_woORm2_w_mxHJVWvJ'};
 const $=id=>document.getElementById(id);
-function show(t){for(const b of document.querySelectorAll('.tab'))b.classList.toggle('on',b.dataset.t===t);$('games').hidden=t!=='games';$('sug').hidden=t!=='sug';if(location.hash!=='#'+t)history.replaceState(null,'','#'+(t==='games'?'':t))}
+function show(t){for(const b of document.querySelectorAll('.tab'))b.classList.toggle('on',b.dataset.t===t);$('games').hidden=t!=='games';$('sports').hidden=t!=='sports';$('sug').hidden=t!=='sug';if(location.hash!=='#'+t)history.replaceState(null,'','#'+(t==='games'?'':t))}
 for(const b of document.querySelectorAll('.tab'))b.onclick=()=>show(b.dataset.t);
-if(location.hash==='#sug')show('sug');
+if(location.hash==='#sug')show('sug');if(location.hash==='#sports')show('sports');
 $('text').oninput=()=>{$('n').textContent=$('text').value.length};
 let last=0;
 $('sugform').onsubmit=async e=>{e.preventDefault();const m=$('msg'),text=$('text').value.trim();m.className='msg';
