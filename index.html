@@ -65,6 +65,19 @@
   .send:disabled { opacity:.5; cursor:default; }
   .msg { margin-top:14px; text-align:center; font-weight:700; min-height:1.3em; }
   .msg.ok { color:#6ee7a8; } .msg.bad { color:#ff7a8a; }
+  .vote-bg { position:fixed; inset:0; background:rgba(5,6,15,.78); display:flex; align-items:center; justify-content:center; padding:20px; z-index:50; }
+  .vote-bg[hidden] { display:none; }
+  .vote { max-width:430px; width:100%; background:#161a33; border:2px solid #ffcc00; border-radius:20px; padding:26px 24px 22px; text-align:center; box-shadow:0 20px 60px rgba(0,0,0,.5); }
+  .vote .cow { font-size:58px; line-height:1; }
+  .vote .tag { display:inline-block; margin:10px 0 6px; padding:4px 12px; border-radius:999px; background:#262b52; color:#ffcc00; font-weight:800; font-size:.8rem; letter-spacing:.5px; }
+  .vote h2 { font-size:1.5rem; margin-bottom:8px; }
+  .vote p { color:#a9b0d6; line-height:1.45; margin-bottom:18px; }
+  .vote .btns { display:flex; gap:10px; }
+  .vote .btns button { flex:1; padding:14px; border:0; border-radius:999px; font:800 1.05rem system-ui,sans-serif; cursor:pointer; }
+  .vote .yes { background:#ffcc00; color:#111; } .vote .no { background:#333a66; color:#fff; }
+  .vote .btns button:disabled { opacity:.5; cursor:default; }
+  .vote .later { margin-top:12px; background:none; border:0; color:#7d84b0; font:600 .9rem system-ui,sans-serif; cursor:pointer; text-decoration:underline; }
+  .vote .small { color:#5d648f; font-size:.8rem; margin:12px 0 0; }
 </style>
 </head>
 <body>
@@ -232,6 +245,21 @@
   </section>
 
   <footer>More games added all the time</footer>
+
+  <div class="vote-bg" id="vote" hidden role="dialog" aria-modal="true" aria-labelledby="vtitle">
+    <div class="vote">
+      <div class="cow">🐄🥛</div>
+      <span class="tag">PLAYER VOTE</span>
+      <h2 id="vtitle">Would you play a cow-milking race?</h2>
+      <p>A player suggested a multiplayer game where you race to milk a cow as fast as you can in 1 minute and see who fills the most glasses of milk. If more than half say yes, I'll make it!</p>
+      <div class="btns" id="vbtns">
+        <button class="yes" data-v="1">👍 Yes, I'd play it</button>
+        <button class="no" data-v="0">👎 No thanks</button>
+      </div>
+      <button class="later" id="vlater">Maybe later</button>
+      <p class="small">Voting closes after January 6.</p>
+    </div>
+  </div>
 <script>
 const SB={url:'https://falyudhwaqusuqhevdtn.supabase.co',key:'sb_publishable_Ozsdj3m9Rs3Nm_woORm2_w_mxHJVWvJ'};
 const $=id=>document.getElementById(id);
@@ -249,6 +277,21 @@ $('sugform').onsubmit=async e=>{e.preventDefault();const m=$('msg'),text=$('text
     last=Date.now();$('text').value='';$('n').textContent='0';m.className='msg ok';m.textContent='✅ Sent! Thanks for the idea.'}
   catch(err){m.className='msg bad';m.textContent='Couldn\'t send right now. Try again in a minute.'}
   $('send').disabled=false};
+
+// Player vote popup: shows once per browser until they vote, closes after Jan 6 (ET)
+(()=>{const POLL='milk-rush',END=Date.parse('2027-01-07T05:00:00Z'),K='vote-'+POLL;
+  const get=k=>{try{return localStorage.getItem(k)}catch(e){return null}},set=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+  const getS=k=>{try{return sessionStorage.getItem(k)}catch(e){return null}},setS=(k,v)=>{try{sessionStorage.setItem(k,v)}catch(e){}};
+  if(Date.now()>=END||get(K)||getS(K+'-later'))return;
+  let id=get('voter-id');if(!id){id=(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2,12));set('voter-id',id)}
+  const box=$('vote'),close=()=>{box.hidden=true};box.hidden=false;
+  $('vlater').onclick=()=>{setS(K+'-later','1');close()};
+  for(const b of $('vbtns').querySelectorAll('button'))b.onclick=async()=>{
+    for(const x of $('vbtns').querySelectorAll('button'))x.disabled=true;
+    let ok=false;try{const r=await fetch(SB.url+'/rest/v1/game_votes',{method:'POST',headers:{apikey:SB.key,'Content-Type':'application/json',Prefer:'return=minimal'},body:JSON.stringify({poll:POLL,voter:id,vote:b.dataset.v==='1'})});ok=r.ok||r.status===409}catch(e){}
+    if(ok){set(K,'1');$('vbtns').innerHTML='<p style="margin:0;color:#6ee7a8;font-weight:800;flex:1">✅ Thanks for voting!</p>';$('vlater').textContent='Close';$('vlater').onclick=close;setTimeout(close,1600)}
+    else{for(const x of $('vbtns').querySelectorAll('button'))x.disabled=false;$('vlater').textContent='Couldn\'t send your vote. Try again, or tap here for later.'}};
+})();
 </script>
 </body>
 </html>
