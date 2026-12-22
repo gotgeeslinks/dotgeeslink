@@ -1598,20 +1598,33 @@ function swingPress(){
 }
 function pciR(power){return (0.055+career.attrs.con*0.0014)*(power?0.7:1);}
 function evalSwing(){
- const p=PA.pitch,s=PA.swing,diff=s.t-p.T,r=pciR(s.power);
- const d=Math.hypot(p.ex-s.px,p.ey-s.py);
+ // Everything comes from HOW you hit it: timing, and where the ball met your circle. No dice rolls.
+ const p=PA.pitch,s=PA.swing,r=pciR(s.power),R=r+0.035,a=career.attrs,hand=PA.batter.side==='L'?-1:1;
  PA.evaluated=true;
- if(Math.abs(diff)>0.15||d>r+0.035){return pitchResult('whiff');}
- const tq=1-Math.abs(diff)/0.15,cq=1-d/(r+0.035),sweet=cq*0.55+tq*0.45;
- if(tq<0.22&&Math.random()<0.75)return pitchResult('foul',{phi:(diff<0?-1:1)*(PA.batter.side==='L'?-1:1)*rand(50,80)*DEG});
- if(cq<0.2&&Math.random()<0.6)return pitchResult('foul',{phi:pick([-1,1])*rand(48,100)*DEG,back:true});
- const a=career.attrs,hand=PA.batter.side==='L'?-1:1;
- let ev=(30+a.pow*0.22)*(0.62+0.42*sweet)*(s.power?1.08:1)+rand(-1.5,1.5);
- const off=clamp((p.ey-s.py)/(r+0.035),-1,1);
- let la=17+off*38+rand(-5,5)+(s.power?4:0);
- let phi=(diff/0.15)*38*hand*DEG+(p.ex-s.px)*30*DEG+rand(-6,6)*DEG;
- if(Math.abs(phi)>45*DEG){return pitchResult('foul',{phi});}
- if(sweet>0.85)flash(s.power?'💥 CRUSHED!':'PERFECT CONTACT!');else if(tq>0.7)flash('GOOD TIMING');else flash(diff<0?'A LITTLE EARLY':'A LITTLE LATE');
+ const inside=clamp(-p.ex*hand/0.25,-1.4,1.4);           // + = pitch inside on you, - = away
+ const ideal=-0.03*inside;                                 // inside pitches have to be hit a bit earlier
+ const diff=s.t-p.T,de=diff-ideal;                         // - = early, + = late
+ const dx=p.ex-s.px,dy=p.ey-s.py,d=Math.hypot(dx,dy);
+ const vo=clamp(dy/R,-1,1);                                // + = ball above your circle center (you get under it)
+ const ho=clamp(dx*hand/R,-1,1);                           // + = ball out toward the end of the bat, - = in on the hands
+ if(Math.abs(de)>0.13||d>R){
+  const why=Math.abs(de)>0.13?(de<0?'WAY TOO EARLY':'WAY TOO LATE'):`MISSED · ball was ${Math.abs(dy)>Math.abs(dx)?(dy>0?'ABOVE':'BELOW'):(dx*hand>0?'OUTSIDE':'INSIDE')} your swing`;
+  flash(why);return pitchResult('whiff');}
+ const tq=1-Math.abs(de)/0.13,cq=1-d/R;
+ // just barely caught it: foul it off
+ if(tq<0.22)return pitchResult('foul',{phi:(de<0?-1:1)*hand*(52+(0.22-tq)*120)*DEG});
+ if(vo>0.82)return pitchResult('foul',{phi:(ho>0?1:-1)*hand*70*DEG,back:true});
+ const sweet=cq*0.6+tq*0.4;
+ let ev=(30+a.pow*0.22)*(0.55+0.5*sweet)*(s.power?1.08:1);
+ if(vo<-0.6)ev*=0.8;                                        // topped it
+ if(ho<-0.6)ev*=0.82;                                       // jammed on the hands
+ if(ho>0.7)ev*=0.86;                                        // off the end of the bat
+ let la=14+vo*44+(s.power?3:0)+rand(-1,1);
+ let phi=((de/0.13)*40-inside*10-ho*8)*hand*DEG+rand(-1,1)*DEG;
+ if(Math.abs(phi)>45*DEG)return pitchResult('foul',{phi});
+ const tw=Math.abs(de)<0.02?'PERFECT TIMING':Math.abs(de)<0.05?'GOOD TIMING':de<0?'EARLY':'LATE';
+ const cw=vo>0.35?'UNDER IT':vo<-0.35?'ON TOP OF IT':ho<-0.6?'JAMMED':ho>0.7?'OFF THE END':'SQUARED UP';
+ flash(sweet>0.88?(s.power?'💥 CRUSHED!':'💥 BARRELED!'):`${tw} · ${cw}`);
  pitchResult('inplay',{ev,la:la*DEG,phi,spd:a.spd,quality:sweet});
 }
 function pitchResult(kind,o){
@@ -1734,6 +1747,7 @@ function describeHit(B,o,uf){
  const name=spotName(B.phi,B.grounder,B.dist||0);
  if(o.kind==='HR')return `That ball is CRUSHED to ${name}!`;
  let t=B.grounder?`Ground ball to ${name}`:B.la>50*DEG?`Pop up to ${name}`:B.la<22*DEG?`Line drive to ${name}`:`Fly ball to ${name}`;
+ if(PA.mode==='bat')t+=` · ${Math.round(B.ev*2.237*1.05)} MPH · ${Math.round(B.la/DEG)}°`;
  if(uf&&o.userPlay)t+=` · IT'S YOURS! Get to the orange ring`;
  else if(uf&&B.userCover)t+=` · COVER ${BASE_N[B.userCover-1].toUpperCase()}!`;
  return t;
