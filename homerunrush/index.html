@@ -345,7 +345,12 @@ const OVR_W={CF:{spd:.26,fld:.24,con:.2,arm:.12,pow:.1,eye:.08},P:{vel:.28,ctl:.
 const POS_INFO={CF:['Center Field','Speed and range. Run down fly balls and spray hits.'],P:['Pitcher','Pick your pitch, hit your spots, rack up strikeouts.'],'1B':['First Base · Slugger','Big power bat. Swing for the fences.'],SS:['Shortstop','Contact and speed. Spray hits and steal bases.']};
 const POS_KEYS=['P','1B','SS','CF'];
 const DEF_NUM={P:21,'1B':44,SS:2,CF:24};
-const PITCHES={FB:{n:'Fastball',k:'1',v:1.0,bx:0.03,by:-0.06},CB:{n:'Curveball',k:'2',v:0.76,bx:0.12,by:-0.5},SL:{n:'Slider',k:'3',v:0.85,bx:0.34,by:-0.16},CH:{n:'Changeup',k:'4',v:0.8,bx:-0.14,by:-0.28}};
+// bx/by = how far the pitch breaks (glove side / down), arc = loop in the flight, late = how late the break kicks in, spin = which way the ball spins
+const PITCHES={
+ FB:{n:'Fastball',k:'1',v:1.0,bx:-0.07,by:0.05,arc:0.05,late:2,spin:['x',34]},
+ CB:{n:'Curveball',k:'2',v:0.76,bx:0.17,by:-0.78,arc:0.36,late:2.7,spin:['x',-24]},
+ SL:{n:'Slider',k:'3',v:0.85,bx:0.52,by:-0.24,arc:0.1,late:3.2,spin:['y',30]},
+ CH:{n:'Changeup',k:'4',v:0.8,bx:-0.24,by:-0.42,arc:0.2,late:2.6,spin:['x',16]}};
 const ZONE={x0:-0.25,x1:0.25,y0:0.48,y1:1.08,cy:0.78};
 const FIRST=['Jake','Luis','Tyler','Marcus','Ben','Carlos','Evan','Noah','Andre','Mason','Ryan','Diego','Owen','Kai','Jalen','Cole','Mateo','Eli','Dante','Gavin','Brody','Isaiah','Theo','Wyatt'];
 const LAST=['Ramos','Miller','Brooks','Ortiz','Hayes','Kim','Foster','Rivera','Bennett','Cruz','Walker','Nguyen','Price','Santos','Hughes','Reed','Patel','Flores','Ward','Stone','Lopez','Grant','Murphy','Diaz'];
@@ -616,7 +621,7 @@ function newCareer(name,pos,num,hsIdx){
  const b=(k,n)=>attrs[k]=clamp(attrs[k]+n,30,70);
  if(lk.build==='lean'){b('spd',3);b('con',2);b('pow',-3);}else if(lk.build==='power'){b('pow',4);b('vel',2);b('spd',-3);}
  if(lk.height==='short'){b('spd',2);b('fld',1);}else if(lk.height==='tall'){b('pow',2);b('vel',2);}
- career={v:1,look:lk,name,pos,num,age:14,stage:'HS',year:1,team:Object.assign({},hs,{rating:50}),attrs,sp:3,
+ career={v:1,_ovrFix1:1,look:lk,name,pos,num,age:14,stage:'HS',year:1,team:Object.assign({},hs,{rating:50}),attrs,sp:3,
   season:blankStats(),careerStats:{HS:blankStats(),COL:blankStats(),PRO:blankStats()},
   history:[],awards:[],titles:[],schedule:[],week:0,inPost:false,postRound:0,postList:[],postOpps:[],record:{w:0,l:0},
   money:0,salary:0,contractYears:0,draft:null,lastGame:null,seasonChamp:null};
@@ -664,6 +669,15 @@ function nextLabel(){return career.inPost?career.postList[career.postRound]:`Gam
 const SCREENS=['login','title','create','hub','train','statsS','settingsS','info','shopS'];
 function showScreen(id){SCREENS.forEach(s=>$(s).classList.toggle('show',s===id));if(id)$(id).scrollTop=0;}
 function goHub(){try{window.top.location.href=HUB_URL;}catch(e){location.href=HUB_URL;}}
+function fixOvr(c){
+ // college/elite and pro players never sit below 60 OVR; anyone who had been dropped lower gets a one-time 25 skill points
+ if(!c||c.retired||!c.attrs||!(c.stage==='COL'||c.stage==='EL'||c.stage==='PRO'))return false;
+ let ch=false;
+ if(ovr(c)<60){setOvrTo(c,60);ch=true;}
+ if(!c._ovrFix1){c._ovrFix1=1;if(!c.m55)c.sp=(c.sp||0)+25;c.m55=true;ch=true;}
+ return ch;
+}
+function fixAllSlots(){let any=false;const keepC=career,keepA=activePos;for(const k in slots){if(slots[k]&&fixOvr(slots[k])){any=true;career=slots[k];save();}}if(any){career=keepC;activePos=keepA;}}
 function toSlots(c){const o={P:null,'1B':null,SS:null,CF:null};if(!c)return o;if(c.slots){for(const k in o)o[k]=c.slots[k]||null;}return o;}
 function showTitle(){if(!user)return showLogin();inGame=false;$('hud').classList.remove('show');career=null;activePos=null;
  $('slots').innerHTML=POS_KEYS.map(k=>{const c=slots[k];
@@ -702,7 +716,7 @@ $('lform').addEventListener('submit',async e=>{
  lmsg("Can't connect right now. Check your internet and try again.");
 });
 function signedIn(c,msg,pushIt){
- lsSet('hrr_last',user);slots=toSlots(c);career=null;activePos=null;$('lp').value='';lmsg('');
+ lsSet('hrr_last',user);slots=toSlots(c);fixAllSlots();career=null;activePos=null;$('lp').value='';lmsg('');
  lsSet(userKey(),{career:{v:1,slots},settings});if(pushIt)pushNow();
  toast(msg);showTitle();
 }
@@ -719,7 +733,7 @@ function repairCareer(c){
  return null;
 }
 function migrate55(c){if(c.stage==='HS'||c.m55)return false;for(const k in c.attrs)if(c.attrs[k]<55)c.attrs[k]=55;c.sp+=25;c.m55=true;return true;}
-function continueCareer(k){if(slots[k]&&slots[k].retired)return showLegacy(k);career=slots[k];ensureRole(career);if(migrate55(career)){save();toast('Update: all your skills are now at least 55, plus 25 free skill points!',4200);}
+function continueCareer(k){if(slots[k]&&slots[k].retired)return showLegacy(k);career=slots[k];if(fixOvr(career))save();ensureRole(career);if(migrate55(career)){save();toast('Update: all your skills are now at least 55, plus 25 free skill points!',4200);}
  try{if(repairCareer(career)==='seasonEnd'){save();return seasonEnd();}}catch(e){console.error(e);}activePos=k;if(!career)return;setFence(career.stage,career.team.color);showHub();}
 let cr={pos:'P',hs:0};
 let pvCanvas=null,pv=null;
@@ -1226,7 +1240,7 @@ function showRecruiting(){
 }
 function commitCollege(name){
  const o=COLLEGES.find(c=>c.name===name),c=career;
- const hsOvr=ovr(c);c.stage='COL';c.year=1;c.team=Object.assign({},o,{rating:TIER_R[o.tier]+3});for(const k in c.attrs)c.attrs[k]=55;c.sp+=25;c.m55=true;newSeason();save();
+ const hsOvr=ovr(c);c.stage='COL';c.year=1;c.team=Object.assign({},o,{rating:TIER_R[o.tier]+3});setOvrTo(c,Math.max(60,hsOvr-15));c.m55=true;newSeason();save();
  setFence('COL',o.color);
  showInfo(`<h2>COMMITTED!</h2><div class="card" style="text-align:center"><div class="big" style="font-size:30px;color:${o.alt}">${o.name}</div><div class="stars" style="margin-top:6px">${stars(o.tier)}</div><div class="mt" style="margin-top:8px">You're headed to college. Play well enough and you could declare for the draft after your junior year.</div></div><div class="card" style="text-align:center"><div class="mt">New level, fresh start. Every skill starts at 55.</div><div class="big" style="font-size:30px;margin:6px 0"><span style="opacity:.5">${hsOvr}</span> → <span class="gold">${ovr(c)} OVR</span></div><div class="mt">Plus <b class="gold">25 free skill points</b> to spend in Training.</div></div><button class="btn green" onclick="showHub()">Continue</button>`);
 }
@@ -1247,7 +1261,7 @@ function showDraft(){
  let i=0;const step=()=>{const b=$('draftBox');if(!b)return;b.innerHTML+=`<div style="font-size:${i===2?24:17}px;font-weight:900;margin-top:10px;${i===2?'color:#ffd166':''}">${lines[i]}</div>`;i++;if(i<lines.length)setTimeout(step,1300);else{sfx.cheer();$('draftBtn').innerHTML=`<div class="card" style="text-align:center"><div class="mt">Rookie contract</div><div class="big gold" style="font-size:30px">$${sal.toFixed(1)}M / yr</div></div><div class="card" style="text-align:center"><div class="mt">Welcome to the pros. Every skill starts at 55.</div><div class="big" style="font-size:30px;margin:6px 0"><span style="opacity:.5">${colOvr}</span> → <span class="gold">55 OVR</span></div><div class="mt">Plus <b class="gold">25 free skill points</b> and a <b class="gold">$${(sal*0.5).toFixed(1)}M</b> signing bonus for the Shop.</div></div><button class="btn green" onclick="showHub()">Start Pro Career</button>`;}};
  setTimeout(step,900);
  c.draft=r?`${ord(r)} round, pick #${pickNo} by the ${team.name}`:`Undrafted, signed by the ${team.name}`;
- c.stage='PRO';c.year=1;c.team=Object.assign({},team,{rating:team.rating+4});c.salary=sal;c.contractYears=4;for(const k in c.attrs)c.attrs[k]=55;c.sp+=25;c.m55=true;c.money=+((c.money||0)+sal*0.5).toFixed(3);newSeason();save();
+ c.stage='PRO';c.year=1;c.team=Object.assign({},team,{rating:team.rating+4});c.salary=sal;c.contractYears=4;setOvrTo(c,Math.max(60,ovr(c)-30));c.m55=true;c.money=+((c.money||0)+sal*0.5).toFixed(3);newSeason();save();
  setFence('PRO',team.color);
 }
 function confirmRetire(){askConfirm('Retire from baseball? This ends your career.','Retire',retire);}
@@ -1562,9 +1576,14 @@ function aiPitchChoice(r){
 }
 function makePitch(type,ex,ey,speed,bk,hand){
  const P=PITCHES[type],sx=hand*-0.55,sy=1.85,sz=-17.3,T=(Math.abs(sz)+0.3)/speed;
- return {type,sx,sy,sz,ex,ey,bx:P.bx*bk*hand,by:P.by*bk,T,t:0,speed};
+ return {type,sx,sy,sz,ex,ey,bx:P.bx*bk*hand,by:P.by*bk,arc:P.arc*(0.7+0.3*bk),late:P.late,T,t:0,speed};
 }
-function pitchPos(p,t,out){const k=Math.min(t/p.T,1.12);const lx=p.sx+(p.ex-p.bx-p.sx)*k+p.bx*k*k,ly=p.sy+(p.ey-p.by-p.sy)*k+p.by*k*k,lz=p.sz+(0.3-p.sz)*k-0.3;out.set(lx,ly,lz);return out;}
+function pitchPos(p,t,out){
+ // the ball heads toward a spot off the target, then the break kicks in late and carries it onto the target
+ const k=Math.min(t/p.T,1.12),kk=Math.min(k,1),L=p.late||2,f=k<=1?Math.pow(kk,L):1+L*(k-1);
+ const lx=p.sx+(p.ex-p.bx-p.sx)*k+p.bx*f;
+ const ly=p.sy+(p.ey-p.by-p.sy)*k+p.by*f+(p.arc||0)*4*kk*(1-kk);
+ const lz=p.sz+(0.3-p.sz)*k-0.3;out.set(lx,ly,lz);return out;}
 function releasePitch(p){PA.pitch=p;PA.phase='flight';PA.t=0;ballMesh.visible=true;sfx.whoosh();
  if(PA.mode==='bat'){const eye=career.attrs.eye;PA.revealAt=eye>=75?0:eye>=55?p.T*0.25:p.T*0.5;PA.revealed=false;}
  else{PA.revealed=true;}
@@ -1938,7 +1957,7 @@ function updatePA(dt){
  else if(PA.phase==='wind'){if(PA.t>=0.95)releasePitch(PA.pendingPitch);}
  else if(PA.phase==='meter'){const sp=(1+fatigue()*0.5)/0.78;PA.mt+=dt*sp;$('mk').style.left=(Math.min(PA.mt,1)*100)+'%';if(PA.mt>=1.02)releaseUserPitch(1.2);}
  else if(PA.phase==='flight'){
-  const p=PA.pitch;p.t+=dt;pitchPos(p,p.t,ballMesh.position);
+  const p=PA.pitch;p.t+=dt;pitchPos(p,p.t,ballMesh.position);{const sp=PITCHES[p.type].spin;ballMesh.rotation[sp[0]]+=sp[1]*dt;}
   if(PA.mode==='bat'){
    if(!PA.revealed&&p.t>=PA.revealAt){PA.revealed=true;flash(PITCHES[p.type].n.toUpperCase());}
    if(p.t>=p.T){if(PA.swing&&!PA.evaluated)evalSwing();else if(!PA.swing&&p.t>=p.T+0.16)takeCall();else if(p.t>=p.T+1)pitchResult('whiff');}
